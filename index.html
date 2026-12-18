@@ -1,0 +1,977 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>منصة الداء والدواء التعليمية التفاعلية</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --primary: #0f5132;
+      --primary-light: #198754;
+      --primary-soft: #e9f5ef;
+      --gold: #c59d3b;
+      --gold-soft: #fcf6e6;
+      --bg: #f4f6f8;
+      --card: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --border: #e5e7eb;
+      --danger: #dc2626;
+      --info: #2563eb;
+      --radius: 14px;
+      --shadow: 0 4px 20px rgba(0,0,0,0.06);
+    }
+    * { box-sizing: border-box; font-family: 'Cairo', system-ui, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.65; }
+    header {
+      background: linear-gradient(135deg, #0b3b24, #0f5132 60%, #146c43);
+      color: #fff; padding: 16px 24px; position: sticky; top: 0; z-index: 100;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.12);
+    }
+    .header-inner {
+      max-width: 1280px; margin: 0 auto; display: flex; flex-wrap: wrap;
+      align-items: center; justify-content: space-between; gap: 14px;
+    }
+    .brand h1 { margin: 0; font-size: 1.35rem; font-weight: 800; }
+    .brand p { margin: 0; font-size: 0.82rem; opacity: 0.88; }
+    .nav-tabs { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .nav-btn {
+      background: rgba(255,255,255,0.12); color: #fff; border: 1px solid rgba(255,255,255,0.22);
+      padding: 8px 16px; border-radius: 10px; cursor: pointer; font-weight: 700;
+      font-size: 0.9rem; transition: 0.2s; position: relative;
+    }
+    .nav-btn:hover { background: rgba(255,255,255,0.22); }
+    .nav-btn.active { background: var(--gold); color: #1a1a1a; border-color: var(--gold); }
+    .badge {
+      background: var(--danger); color: #fff; border-radius: 999px;
+      padding: 1px 7px; font-size: 0.72rem; margin-right: 6px; font-weight: 800;
+    }
+    .reset-btn {
+      background: transparent; color: #fde68a; border: 1px dashed #fde68a;
+      padding: 6px 12px; border-radius: 8px; cursor: pointer; font-size: 0.8rem;
+    }
+    main { max-width: 1280px; margin: 24px auto; padding: 0 18px 60px; }
+    .portal { display: none; }
+    .portal.active { display: block; }
+    .sub-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+    .sub-btn {
+      background: var(--card); border: 1px solid var(--border); color: var(--text);
+      padding: 8px 16px; border-radius: 10px; cursor: pointer; font-weight: 700; font-size: 0.88rem;
+    }
+    .sub-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 20px; margin-bottom: 18px; box-shadow: var(--shadow);
+    }
+    .card h2, .card h3 { margin-top: 0; color: var(--primary); }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+    .stat-box {
+      background: var(--primary-soft); border: 1px solid #cce7d8; border-radius: 12px;
+      padding: 16px; text-align: center;
+    }
+    .stat-box .val { font-size: 1.7rem; font-weight: 800; color: var(--primary); }
+    .stat-box .lbl { font-size: 0.85rem; color: var(--muted); }
+    .podium { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 18px; }
+    .podium-card {
+      border-radius: 14px; padding: 16px; text-align: center; border: 2px solid var(--border); background: #fff;
+    }
+    .podium-card.rank-1 { border-color: #d4af37; background: linear-gradient(180deg, #fffdf5, #fff); }
+    .podium-card.rank-2 { border-color: #9ca3af; }
+    .podium-card.rank-3 { border-color: #cd7f32; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { padding: 10px 12px; border-bottom: 1px solid var(--border); text-align: right; }
+    th { background: #f8fafc; color: var(--primary); font-weight: 800; }
+    .btn {
+      background: var(--primary); color: #fff; border: none; padding: 9px 16px;
+      border-radius: 9px; cursor: pointer; font-weight: 700; font-size: 0.88rem;
+    }
+    .btn:hover { background: var(--primary-light); }
+    .btn-gold { background: var(--gold); color: #1a1a1a; }
+    .btn-outline { background: #fff; color: var(--primary); border: 1px solid var(--primary); }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-sm { padding: 5px 11px; font-size: 0.8rem; }
+    input, select, textarea {
+      width: 100%; padding: 9px 12px; border: 1px solid #d1d5db; border-radius: 9px;
+      font-size: 0.9rem; margin-top: 4px; background: #fff;
+    }
+    label { display: block; font-weight: 700; font-size: 0.86rem; margin-top: 10px; color: #374151; }
+    .pill {
+      display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 0.76rem; font-weight: 700;
+    }
+    .pill-open { background: #dcfce7; color: #166534; }
+    .pill-locked { background: #f3f4f6; color: #6b7280; }
+    .pill-pending { background: #fef3c7; color: #92400e; }
+    .pill-info { background: #dbeafe; color: #1e40af; }
+    .sheikh-bio-box {
+      background: #f8fafc; border-right: 4px solid var(--primary); padding: 14px;
+      border-radius: 10px; margin-bottom: 12px;
+    }
+    .ibn-qayyim-box {
+      background: var(--gold-soft); border-right: 4px solid var(--gold); padding: 14px;
+      border-radius: 10px; margin-bottom: 14px;
+    }
+    .q-block {
+      border: 1px solid var(--border); border-radius: 12px; padding: 14px;
+      margin-top: 12px; background: #fcfcfd;
+    }
+    .choice-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+    .choice-row input[type="radio"] { width: auto; margin: 0; transform: scale(1.2); }
+    .roadmap { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
+    .stage-node {
+      flex: 1; min-width: 170px; padding: 12px; border-radius: 12px; border: 2px solid var(--border);
+      background: #fff; cursor: pointer; transition: 0.2s;
+    }
+    .stage-node.open { border-color: var(--primary-light); }
+    .stage-node.selected { background: var(--primary-soft); border-color: var(--primary); }
+    .stage-node.locked { opacity: 0.6; cursor: not-allowed; background: #f9fafb; }
+    .progress-bar { height: 10px; background: #e5e7eb; border-radius: 999px; overflow: hidden; margin-top: 6px; }
+    .progress-fill { height: 100%; background: linear-gradient(90deg, var(--primary), var(--gold)); }
+    .toast {
+      position: fixed; bottom: 20px; left: 20px; background: #111827; color: #fff;
+      padding: 12px 18px; border-radius: 10px; font-weight: 700; display: none; z-index: 999;
+    }
+  </style>
+</head>
+<body>
+<header>
+  <div class="header-inner">
+    <div class="brand">
+      <h1>منصة «الداء والدواء» التفاعلية</h1>
+      <p>البرنامج التربوي الهجين (حضوري مع المشايخ 70% + أونلاين 30%) | 11 يناير – 20 رمضان</p>
+    </div>
+    <div class="nav-tabs">
+      <button class="nav-btn active" onclick="switchPortal('admin', this)">
+        لوحة الإدارة <span id="adminBadge" class="badge">0</span>
+      </button>
+      <button class="nav-btn" onclick="switchPortal('sheikh', this)">
+        بوابة المشايخ <span id="sheikhBadge" class="badge">0</span>
+      </button>
+      <button class="nav-btn" onclick="switchPortal('student', this)">
+        بوابة الطلاب
+      </button>
+      <button class="reset-btn" onclick="resetDemo()">إعادة ضبط البيانات</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- ==================== ADMIN PORTAL ==================== -->
+  <section id="portal-admin" class="portal active">
+    <div class="sub-tabs">
+      <button class="sub-btn active" onclick="switchAdminTab('leaderboard', this)">لوحة الصدارة والإحصائيات</button>
+      <button class="sub-btn" onclick="switchAdminTab('stages', this)">إدارة المراحل والصلاحيات</button>
+      <button class="sub-btn" onclick="switchAdminTab('weights', this)">الأوزان والنسب المئوية</button>
+      <button class="sub-btn" onclick="switchAdminTab('notifications', this)">مركز الإشعارات والاعتمادات</button>
+      <button class="sub-btn" onclick="switchAdminTab('inspector', this)">فحص الأسئلة وتقييمات المشايخ</button>
+    </div>
+    <div id="admin-content"></div>
+  </section>
+
+  <!-- ==================== SHEIKH PORTAL ==================== -->
+  <section id="portal-sheikh" class="portal">
+    <div class="sub-tabs">
+      <button class="sub-btn active" onclick="switchSheikhTab('create', this)">إضافة محاضرة وأسئلة</button>
+      <button class="sub-btn" onclick="switchSheikhTab('blind', this)">التقييم الأعمى للإجابات النصية</button>
+    </div>
+    <div id="sheikh-content"></div>
+  </section>
+
+  <!-- ==================== STUDENT PORTAL ==================== -->
+  <section id="portal-student" class="portal">
+    <div class="card" style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px;">
+      <div>
+        <h2 style="margin:0;">مسار الطالب التتابعي</h2>
+        <span style="color:var(--muted); font-size:0.86rem;">اختر حساب الطالب لمعاينة تجربته ونسبه المئوية</span>
+      </div>
+      <div style="min-width:220px;">
+        <select id="studentSwitcher" onchange="currentStudentId = this.value; renderStudent();"></select>
+      </div>
+    </div>
+    <div id="student-content"></div>
+  </section>
+</main>
+
+<div id="toast" class="toast"></div>
+
+<script>
+const STORAGE_KEY = 'da_wa_dawa_platform_v5';
+
+const defaultState = {
+  sections: [
+    {
+      id: 1, title: 'القسم 1: التأسيس، الدعاء، وكسر الغفلة',
+      open: true, programWeight: 20, inPersonWeight: 70, onlineWeight: 30,
+      onlineLessons: [
+        { id: 'on-1-1', title: 'الدعاء سلاح المؤمن: لماذا ندعو ولا يُستجاب لنا؟ (14 يناير)' },
+        { id: 'on-1-2', title: 'الدعاء والقدر: كيف يردّ الدعاء البلاء؟ (19 يناير)' },
+        { id: 'on-1-3', title: 'ميزان القلب: الرجاء الصادق وجناحا الخوف والرجاء (26 يناير)' },
+        { id: 'on-1-4', title: 'مفاتيح التوبة الصادقة: ورشة كسر الغفلة عملياً (2 فبراير)' }
+      ]
+    },
+    {
+      id: 2, title: 'القسم 2: آثار الذنوب والعقوبات الصامتة',
+      open: true, programWeight: 20, inPersonWeight: 70, onlineWeight: 30,
+      onlineLessons: [
+        { id: 'on-2-1', title: 'حرمان العلم والرزق: العلاقة الخفية بين المعصية وضيق الحياة' },
+        { id: 'on-2-2', title: 'ذنوب الخلوات: السوس الذي يأكل الحسنات بصمت' }
+      ]
+    },
+    {
+      id: 3, title: 'القسم 3: مداخل القلب وحراسته',
+      open: false, programWeight: 20, inPersonWeight: 70, onlineWeight: 30,
+      onlineLessons: [
+        { id: 'on-3-1', title: 'إدارة الخواطر: كيف توقف المعصية قبل أن تولد؟' },
+        { id: 'on-3-2', title: 'غض البصر في زمن الشاشات' }
+      ]
+    },
+    {
+      id: 4, title: 'القسم 4: أمراض القلوب والتعلق والشهوات',
+      open: false, programWeight: 20, inPersonWeight: 70, onlineWeight: 30,
+      onlineLessons: [
+        { id: 'on-4-1', title: 'العشق والتعلق بغير الله: لماذا يُعذّب القلب بما يحب؟' },
+        { id: 'on-4-2', title: 'الكبر والعجب والرياء: أمراض الصالحين الخفية' }
+      ]
+    },
+    {
+      id: 5, title: 'القسم 5: الدواء الأعظم، المحبة، والختام',
+      open: false, programWeight: 20, inPersonWeight: 70, onlineWeight: 30,
+      onlineLessons: [
+        { id: 'on-5-1', title: 'التوبة النصوح: شروطها وعلامات قبولها' },
+        { id: 'on-5-2', title: 'القرآن كشفاء: كيف تتداوى بآيات الله في رمضان؟' }
+      ]
+    }
+  ],
+  lectures: [
+    {
+      id: 'lec-1', sectionId: 1, approved: true,
+      title: 'لكل داء دواء: لماذا نمرض روحياً ولا نشعر؟ (الافتتاحية - 11 يناير)',
+      sheikhName: 'د. عبد الله المنصور',
+      sheikhDegree: 'دكتوراه في العقيدة والتزكية - جامعة أم القرى',
+      sheikhField: 'التزكية وأمراض القلوب',
+      sheikhBio: 'أستاذ جامعي وباحث في تراث الإمام ابن القيم، له عدة سلاسل تربوية للشباب الجامعي.',
+      topicSummary: 'تشخيص ظاهرة قسوة القلب والغفلة عن وجود المرض الروحي، وكيف يبدأ الإنسان رحلة الشفاء.',
+      ibnQayyimIntent: 'أراد الإمام ابن القيم في مطلع كتابه أن يفتح باب الأمل لكل مبتلى، مؤكداً أن الله ما أنزل داءً إلا وأنزل له شفاء، وأن أول العلاج هو صدق اللجوء والدعاء.',
+      questions: [
+        {
+          id: 'q-1-1', type: 'mcq',
+          text: 'ما هو أخطر مرض روحي نبّه إليه ابن القيم في مقدمة الداء والدواء؟',
+          options: [
+            'الغفلة عن وجود المرض وعدم الشعور بألم الذنب',
+            'كثرة النسيان في المسائل الفقهية',
+            'الفتور المؤقت بعد العبادات الشاقة',
+            'عدم حفظ المتون العلمية كاملة'
+          ],
+          correctIndex: 0
+        },
+        {
+          id: 'q-1-2', type: 'essay',
+          text: 'اشرح بأسلوبك كيف يجتمع الدعاء مع حسن الظن بالله دون الوقوع في الغرور؟',
+          modelAnswer: 'حسن الظن الصادق يحمل صاحبه على العمل الصالح وترك المعصية مع رجاء الرحمة، أما الغرور فهو التمني مع الإصرار على الذنب.'
+        }
+      ]
+    },
+    {
+      id: 'lec-2', sectionId: 1, approved: false,
+      title: 'وهم المغفرة: الفرق الدقيق بين حسن الظن والغرور (23 يناير)',
+      sheikhName: 'الشيخ محمد العتيبي',
+      sheikhDegree: 'ماجستير في الفقه وأصوله',
+      sheikhField: 'التربية الإيمانية والوعظ',
+      sheikhBio: 'خطيب ومحاضر تربوي مهتم ببناء الوعي الإيماني لطلبة الجامعات.',
+      topicSummary: 'بيان التلبيس الشيطاني بآيات الرحمة والمغفرة مع الاستمرار في المعاصي.',
+      ibnQayyimIntent: 'أراد ابن القيم أن يكشف الخدعة النفسية التي تمنع التوبة، موضحاً أن الرجاء الحقيقي لا يكون إلا بعد بذل الأسباب.',
+      questions: [
+        {
+          id: 'q-2-1', type: 'mcq',
+          text: 'أي العبارات التالية تعبر بدقة عن الفرق بين الرجاء والتمني عند ابن القيم؟',
+          options: [
+            'الرجاء يقترن بالعمل الصالح، والتمني يقترن بالكسل والإصرار',
+            'كلاهما بمعنى واحد في لغة السلف',
+            'التمني أعلى درجة من الرجاء',
+            'الرجاء يغني عن الخوف من الله'
+          ],
+          correctIndex: 0
+        }
+      ]
+    }
+  ],
+  students: [
+    { id: 'st-1', name: 'أحمد العلي', onlineCompleted: ['on-1-1', 'on-1-2', 'on-1-3', 'on-2-1'] },
+    { id: 'st-2', name: 'سارة الحسن', onlineCompleted: ['on-1-1', 'on-1-2', 'on-1-3', 'on-1-4'] },
+    { id: 'st-3', name: 'عمر الخطيب', onlineCompleted: ['on-1-1', 'on-1-2'] },
+    { id: 'st-4', name: 'فاطمة الزهراء', onlineCompleted: ['on-1-1'] }
+  ],
+  submissions: [
+    { id: 'sub-1', studentId: 'st-1', lectureId: 'lec-1', questionId: 'q-1-1', type: 'mcq', answerIndex: 0, score: 100, sheikhGraded: true, adminApproved: true },
+    { id: 'sub-2', studentId: 'st-1', lectureId: 'lec-1', questionId: 'q-1-2', type: 'essay', answerText: 'حسن الظن يدفعني للاستقامة والتوبة والعمل، بينما الغرور يجعلني أؤجل التوبة وأعتمد على مجرد الأماني.', score: 92, sheikhGraded: true, adminApproved: true },
+    { id: 'sub-3', studentId: 'st-2', lectureId: 'lec-1', questionId: 'q-1-1', type: 'mcq', answerIndex: 0, score: 100, sheikhGraded: true, adminApproved: true },
+    { id: 'sub-4', studentId: 'st-2', lectureId: 'lec-1', questionId: 'q-1-2', type: 'essay', answerText: 'الدعاء يحتاج قلباً حاضراً وتركاً للموانع، وحسن الظن يعني أن أعمل بالأسباب وأرجو القبول من الله.', score: null, sheikhGraded: false, adminApproved: false },
+    { id: 'sub-5', studentId: 'st-3', lectureId: 'lec-1', questionId: 'q-1-1', type: 'mcq', answerIndex: 1, score: 0, sheikhGraded: true, adminApproved: true }
+  ]
+};
+
+let state = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null') || structuredClone(defaultState);
+let adminTab = 'leaderboard';
+let sheikhTab = 'create';
+let currentStudentId = state.students[0].id;
+let selectedStudentSectionId = 1;
+let draftQuestions = [
+  { type: 'mcq', text: '', options: ['', '', '', ''], correctIndex: 0, modelAnswer: '' }
+];
+
+function saveState() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  updateBadges();
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.style.display = 'block';
+  setTimeout(() => { t.style.display = 'none'; }, 2800);
+}
+
+function resetDemo() {
+  localStorage.removeItem(STORAGE_KEY);
+  state = structuredClone(defaultState);
+  currentStudentId = state.students[0].id;
+  saveState();
+  renderAll();
+  showToast('تمت إعادة ضبط البيانات التجريبية بنجاح');
+}
+
+function updateBadges() {
+  const pendingLectures = state.lectures.filter(l => !l.approved).length;
+  const pendingSubs = state.submissions.filter(s => s.sheikhGraded && !s.adminApproved).length;
+  const ungradedEssays = state.submissions.filter(s => s.type === 'essay' && !s.sheikhGraded).length;
+  document.getElementById('adminBadge').textContent = pendingLectures + pendingSubs;
+  document.getElementById('sheikhBadge').textContent = ungradedEssays;
+}
+
+// ==================== SCORING ENGINE ====================
+function computeStudentSectionMetrics(studentId, section) {
+  const approvedLectures = state.lectures.filter(l => l.sectionId === section.id && l.approved);
+  let inPersonPct = 0;
+  if (approvedLectures.length > 0) {
+    let lecSum = 0;
+    approvedLectures.forEach(lec => {
+      const qCount = lec.questions.length;
+      if (qCount === 0) return;
+      const qWeight = 100 / qCount;
+      let lecScore = 0;
+      lec.questions.forEach(q => {
+        const sub = state.submissions.find(s => s.studentId === studentId && s.questionId === q.id);
+        if (sub && sub.score !== null && sub.score !== undefined) {
+          lecScore += (sub.score / 100) * qWeight;
+        }
+      });
+      lecSum += lecScore;
+    });
+    inPersonPct = lecSum / approvedLectures.length;
+  }
+
+  const student = state.students.find(s => s.id === studentId);
+  const totalOnline = section.onlineLessons.length;
+  let onlinePct = 0;
+  if (totalOnline > 0 && student) {
+    const done = section.onlineLessons.filter(l => student.onlineCompleted.includes(l.id)).length;
+    onlinePct = (done / totalOnline) * 100;
+  }
+
+  const sectionTotalPct = (inPersonPct * (section.inPersonWeight / 100)) + (onlinePct * (section.onlineWeight / 100));
+  return {
+    inPersonPct: Number(inPersonPct.toFixed(1)),
+    onlinePct: Number(onlinePct.toFixed(1)),
+    sectionTotalPct: Number(sectionTotalPct.toFixed(1))
+  };
+}
+
+function computeStudentOverall(studentId) {
+  let total = 0;
+  const breakdown = state.sections.map(sec => {
+    const m = computeStudentSectionMetrics(studentId, sec);
+    total += m.sectionTotalPct * (sec.programWeight / 100);
+    return { sectionId: sec.id, title: sec.title, programWeight: sec.programWeight, ...m };
+  });
+  return { overallPct: Number(total.toFixed(1)), breakdown };
+}
+
+function getRankedStudents() {
+  return state.students.map(st => ({
+    ...st,
+    ...computeStudentOverall(st.id)
+  })).sort((a, b) => b.overallPct - a.overallPct);
+}
+
+// ==================== NAVIGATION ====================
+function switchPortal(name, btn) {
+  document.querySelectorAll('.portal').forEach(p => p.classList.remove('active'));
+  document.getElementById('portal-' + name).classList.add('active');
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  renderAll();
+}
+
+function switchAdminTab(tab, btn) {
+  adminTab = tab;
+  document.querySelectorAll('#portal-admin .sub-btn').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  renderAdmin();
+}
+
+function switchSheikhTab(tab, btn) {
+  sheikhTab = tab;
+  document.querySelectorAll('#portal-sheikh .sub-btn').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  renderSheikh();
+}
+
+// ==================== RENDER ADMIN ====================
+function renderAdmin() {
+  const el = document.getElementById('admin-content');
+  if (adminTab === 'leaderboard') {
+    const ranked = getRankedStudents();
+    const medals = ['المركز الأول 🥇', 'المركز الثاني 🥈', 'المركز الثالث 🥉'];
+    el.innerHTML = `
+      <div class="grid-3" style="margin-bottom:18px;">
+        <div class="stat-box"><div class="val">${state.students.length}</div><div class="lbl">إجمالي الطلاب المسجلين</div></div>
+        <div class="stat-box"><div class="val">${state.lectures.filter(l=>l.approved).length}</div><div class="lbl">المحاضرات الحضورية المعتمدة</div></div>
+        <div class="stat-box"><div class="val">${state.sections.filter(s=>s.open).length} / ${state.sections.length}</div><div class="lbl">المراحل المفتوحة حالياً</div></div>
+      </div>
+      <div class="card">
+        <h2>لوحة الصدارة (الأوائل في البرنامج العام)</h2>
+        <div class="podium">
+          ${ranked.slice(0,3).map((st, idx) => `
+            <div class="podium-card rank-${idx+1}">
+              <div style="font-weight:800; color:var(--gold);">${medals[idx]}</div>
+              <h3 style="margin:6px 0;">${st.name}</h3>
+              <div style="font-size:1.6rem; font-weight:800; color:var(--primary);">${st.overallPct}%</div>
+              <div style="font-size:0.8rem; color:var(--muted);">القسم 1: ${st.breakdown[0].sectionTotalPct}% (حضوري ${st.breakdown[0].inPersonPct}% | أونلاين ${st.breakdown[0].onlinePct}%)</div>
+            </div>
+          `).join('')}
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>الترتيب</th><th>اسم الطالب</th><th>القسم 1</th><th>القسم 2</th><th>النسبة العامة في البرنامج</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${ranked.map((st, i) => `
+              <tr>
+                <td><strong>#${i+1}</strong></td>
+                <td>${st.name}</td>
+                <td>${st.breakdown[0].sectionTotalPct}% <small style="color:var(--muted)">(ح:${st.breakdown[0].inPersonPct}% / أ:${st.breakdown[0].onlinePct}%)</small></td>
+                <td>${st.breakdown[1].sectionTotalPct}% <small style="color:var(--muted)">(ح:${st.breakdown[1].inPersonPct}% / أ:${st.breakdown[1].onlinePct}%)</small></td>
+                <td><strong style="color:var(--primary);">${st.overallPct}%</strong></td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+  } else if (adminTab === 'stages') {
+    el.innerHTML = `
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+          <h2 style="margin:0;">إدارة المراحل وصلاحيات الفتح</h2>
+          <button class="btn btn-gold" onclick="openNextStage()">فتح المرحلة التالية تلقائياً 🔓</button>
+        </div>
+        <table>
+          <thead><tr><th>القسم</th><th>الحالة</th><th>وزن القسم</th><th>التحكم</th></tr></thead>
+          <tbody>
+            ${state.sections.map(sec => `
+              <tr>
+                <td><strong>${sec.title}</strong></td>
+                <td><span class="pill ${sec.open ? 'pill-open' : 'pill-locked'}">${sec.open ? 'مفتوح للطلاب' : 'مغلق'}</span></td>
+                <td>${sec.programWeight}%</td>
+                <td>
+                  <button class="btn btn-sm ${sec.open ? 'btn-outline' : ''}" onclick="toggleStage(${sec.id})">
+                    ${sec.open ? 'إغلاق المرحلة' : 'فتح المرحلة'}
+                  </button>
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+  } else if (adminTab === 'weights') {
+    const sumWeights = state.sections.reduce((acc, s) => acc + Number(s.programWeight), 0);
+    el.innerHTML = `
+      <div class="card">
+        <h2>إعدادات الأوزان والنسب المئوية للبرنامج</h2>
+        <p style="color:var(--muted); font-size:0.88rem;">
+          تحكم بنسبة كل قسم من البرنامج العام (المجموع الحالي: <strong style="color:${sumWeights===100?'var(--primary)':'var(--danger)'}">${sumWeights}%</strong>)، وبنسبة الحضوري مقابل الأونلاين داخل كل قسم. تتحدث درجات الطلاب لحظياً.
+        </p>
+        <table>
+          <thead>
+            <tr><th>القسم</th><th>نسبة القسم من البرنامج (%)</th><th>وزن الحضوري (%)</th><th>وزن الأونلاين (%)</th><th>توزيع درجات الأسئلة</th></tr>
+          </thead>
+          <tbody>
+            ${state.sections.map(sec => {
+              const lecs = state.lectures.filter(l => l.sectionId === sec.id && l.approved);
+              const qInfo = lecs.length ? lecs.map(l => `${l.questions.length} أسئلة (${(100/Math.max(1,l.questions.length)).toFixed(1)}% للسؤال)`).join(' • ') : 'لا توجد محاضرات معتمدة بعد';
+              return `
+                <tr>
+                  <td><strong>${sec.title}</strong></td>
+                  <td><input type="number" min="0" max="100" value="${sec.programWeight}" onchange="updateWeight(${sec.id}, 'programWeight', this.value)" style="width:90px;"></td>
+                  <td><input type="number" min="0" max="100" value="${sec.inPersonWeight}" onchange="updateWeight(${sec.id}, 'inPersonWeight', this.value)" style="width:90px;"></td>
+                  <td><input type="number" min="0" max="100" value="${sec.onlineWeight}" onchange="updateWeight(${sec.id}, 'onlineWeight', this.value)" style="width:90px;"></td>
+                  <td style="font-size:0.82rem; color:var(--muted);">${qInfo}</td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+  } else if (adminTab === 'notifications') {
+    const pendingLecs = state.lectures.filter(l => !l.approved);
+    const pendingSubs = state.submissions.filter(s => s.sheikhGraded && !s.adminApproved);
+    el.innerHTML = `
+      <div class="card">
+        <h2>إشعارات محاضرات وأسئلة المشايخ بانتظار الاعتماد (${pendingLecs.length})</h2>
+        ${pendingLecs.length === 0 ? '<p style="color:var(--muted);">لا توجد محاضرات جديدة بانتظار الاعتماد.</p>' : pendingLecs.map(l => `
+          <div class="q-block">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+              <strong>${l.title}</strong>
+              <span class="pill pill-pending">بانتظار موافقة الإدارة</span>
+            </div>
+            <div class="sheikh-bio-box" style="margin-top:10px;">
+              <strong>الشيخ:</strong> ${l.sheikhName} | <strong>الاختصاص:</strong> ${l.sheikhDegree} | <strong>المجال:</strong> ${l.sheikhField}<br>
+              <small>${l.sheikhBio}</small>
+            </div>
+            <div class="ibn-qayyim-box">
+              <strong>ماذا أراد الإمام ابن القيم:</strong> ${l.ibnQayyimIntent}
+            </div>
+            <p><strong>عدد الأسئلة المرفقة:</strong> ${l.questions.length} (وزن كل سؤال: ${(100/Math.max(1,l.questions.length)).toFixed(1)}%)</p>
+            <button class="btn" onclick="approveLecture('${l.id}')">اعتماد المحاضرة ونشرها للطلاب ✅</button>
+          </div>
+        `).join('')}
+      </div>
+      <div class="card">
+        <h2>إشعارات إجابات الطلاب المقيّمة بانتظار الاعتماد (${pendingSubs.length})</h2>
+        ${pendingSubs.length === 0 ? '<p style="color:var(--muted);">جميع الإجابات المقيّمة معتمدة.</p>' : pendingSubs.map(sub => {
+          const st = state.students.find(x => x.id === sub.studentId);
+          const lec = state.lectures.find(x => x.id === sub.lectureId);
+          const q = lec?.questions.find(x => x.id === sub.questionId);
+          return `
+            <div class="q-block">
+              <div><strong>الطالب:</strong> ${st?.name} | <strong>الدرجة الممنوحة:</strong> ${sub.score}%</div>
+              <div style="font-size:0.86rem; color:var(--muted); margin:4px 0;">السؤال: ${q?.text}</div>
+              <button class="btn btn-sm" onclick="approveSubmission('${sub.id}')">اعتماد الدرجة رسمياً ✅</button>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+  } else if (adminTab === 'inspector') {
+    el.innerHTML = `
+      <div class="card">
+        <h2>فحص الأسئلة، إجابات الطلاب، وتقييمات المشايخ</h2>
+        ${state.lectures.map(lec => `
+          <div style="margin-bottom:20px;">
+            <h3>${lec.title} <span class="pill ${lec.approved?'pill-open':'pill-pending'}">${lec.approved?'معتمدة':'بانتظار الاعتماد'}</span></h3>
+            ${lec.questions.map((q, idx) => {
+              const qSubs = state.submissions.filter(s => s.questionId === q.id);
+              const qWeight = (100 / lec.questions.length).toFixed(1);
+              return `
+                <details class="q-block" ${idx===0?'open':''}>
+                  <summary style="cursor:pointer; font-weight:800;">
+                    س${idx+1} [${q.type==='mcq'?'اختيارات متعددة':'إجابة نصية'} - الوزن ${qWeight}%]: ${q.text} (${qSubs.length} إجابات)
+                  </summary>
+                  <div style="margin-top:10px;">
+                    ${q.type==='mcq' ? `<div style="font-size:0.84rem; color:var(--primary); margin-bottom:8px;">الإجابة المعتمدة: <strong>${q.options[q.correctIndex]}</strong></div>` : ''}
+                    ${qSubs.length === 0 ? '<p style="color:var(--muted);">لم يجب أي طالب بعد.</p>' : `
+                      <table>
+                        <thead><tr><th>الطالب</th><th>إجابة الطالب</th><th>تقييم الشيخ / التلقائي</th><th>الحالة</th></tr></thead>
+                        <tbody>
+                          ${qSubs.map(sub => {
+                            const st = state.students.find(x => x.id === sub.studentId);
+                            const ans = sub.type === 'mcq' ? (q.options[sub.answerIndex] || '-') : sub.answerText;
+                            return `
+                              <tr>
+                                <td><strong>${st?.name}</strong></td>
+                                <td>${ans}</td>
+                                <td><strong>${sub.score !== null ? sub.score + '%' : 'بانتظار تقييم الشيخ'}</strong></td>
+                                <td><span class="pill ${sub.adminApproved?'pill-open':'pill-pending'}">${sub.adminApproved?'معتمدة':'قيد المراجعة'}</span></td>
+                              </tr>
+                            `;
+                          }).join('')}
+                        </tbody>
+                      </table>
+                    `}
+                  </div>
+                </details>
+              `;
+            }).join('')}
+          </div>
+        `).join('')}
+      </div>
+    `;
+  }
+}
+
+function toggleStage(id) {
+  const sec = state.sections.find(s => s.id === id);
+  sec.open = !sec.open;
+  saveState(); renderAdmin();
+  showToast(`تم ${sec.open ? 'فتح' : 'إغلاق'} ${sec.title}`);
+}
+
+function openNextStage() {
+  const next = state.sections.find(s => !s.open);
+  if (!next) { showToast('جميع المراحل مفتوحة بالفعل'); return; }
+  next.open = true;
+  saveState(); renderAdmin();
+  showToast(`تم فتح ${next.title} بنجاح`);
+}
+
+function updateWeight(secId, field, val) {
+  const sec = state.sections.find(s => s.id === secId);
+  const num = Math.max(0, Math.min(100, Number(val) || 0));
+  sec[field] = num;
+  if (field === 'inPersonWeight') sec.onlineWeight = 100 - num;
+  if (field === 'onlineWeight') sec.inPersonWeight = 100 - num;
+  saveState(); renderAdmin();
+  showToast('تم تحديث الأوزان وإعادة حساب نسب جميع الطلاب');
+}
+
+function approveLecture(id) {
+  const lec = state.lectures.find(l => l.id === id);
+  if (lec) lec.approved = true;
+  saveState(); renderAdmin();
+  showToast('تم اعتماد المحاضرة وظهرت الآن في بوابة الطلاب');
+}
+
+function approveSubmission(id) {
+  const sub = state.submissions.find(s => s.id === id);
+  if (sub) sub.adminApproved = true;
+  saveState(); renderAdmin();
+  showToast('تم اعتماد درجة الطالب رسمياً');
+}
+
+// ==================== RENDER SHEIKH ====================
+function renderSheikh() {
+  const el = document.getElementById('sheikh-content');
+  if (sheikhTab === 'create') {
+    const qWeight = (100 / Math.max(1, draftQuestions.length)).toFixed(1);
+    el.innerHTML = `
+      <div class="card">
+        <h2>إضافة محاضرة حضورية وبطاقة الشيخ التعريفية</h2>
+        <div class="grid-2">
+          <div>
+            <label>اسم الشيخ</label>
+            <input id="shName" placeholder="مثال: د. خالد السالم">
+            <label>الاختصاص الجامعي الأكاديمي</label>
+            <input id="shDegree" placeholder="مثال: دكتوراه في الحديث والتزكية">
+            <label>المجال</label>
+            <input id="shField" placeholder="مثال: تزكية النفوس وأمراض القلوب">
+            <label>نبذة تعريفية عن الشيخ</label>
+            <textarea id="shBio" rows="2" placeholder="نبذة مختصرة تظهر للطلاب قبل المحاضرة..."></textarea>
+          </div>
+          <div>
+            <label>اختر القسم</label>
+            <select id="shSection">
+              ${state.sections.map(s => `<option value="${s.id}">${s.title}</option>`).join('')}
+            </select>
+            <label>عنوان المحاضرة الحضورية</label>
+            <input id="shTitle" placeholder="مثال: آفة التسويف وطول الأمل (30 يناير)">
+            <label>شرح بسيط عن الموضوع الذي سيتم مناقشته</label>
+            <textarea id="shSummary" rows="2" placeholder="أبرز محاور المحاضرة..."></textarea>
+            <label>ماذا أراد الإمام ابن القيم في كتاب الداء والدواء؟</label>
+            <textarea id="shIntent" rows="2" placeholder="المقصد التربوي والروحاني للإمام ابن القيم في هذا الفصل..."></textarea>
+          </div>
+        </div>
+
+        <hr style="margin:20px 0; border:none; border-top:1px solid var(--border);">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+          <h3 style="margin:0;">أسئلة المحاضرة (الوزن التلقائي لكل سؤال: ${qWeight}%)</h3>
+          <button class="btn btn-outline btn-sm" onclick="addDraftQuestion()">+ إضافة سؤال آخر</button>
+        </div>
+
+        <div id="draft-questions-container">
+          ${draftQuestions.map((q, idx) => `
+            <div class="q-block">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <strong>السؤال رقم ${idx+1} (${qWeight}%)</strong>
+                ${draftQuestions.length > 1 ? `<button class="btn btn-danger btn-sm" onclick="removeDraftQuestion(${idx})">حذف</button>` : ''}
+              </div>
+              <label>نوع السؤال</label>
+              <select onchange="draftQuestions[${idx}].type = this.value; renderSheikh();">
+                <option value="mcq" ${q.type==='mcq'?'selected':''}>اختيارات متعددة (تصحيح تلقائي - الإجابة المعتمدة من ضمن الخيارات)</option>
+                <option value="essay" ${q.type==='essay'?'selected':''}>إجابة نصية (تقييم أعمى بنسبة مئوية من 100%)</option>
+              </select>
+              <label>نص السؤال</label>
+              <input value="${q.text}" oninput="draftQuestions[${idx}].text = this.value" placeholder="اكتب السؤال هنا...">
+              ${q.type === 'mcq' ? `
+                <div style="margin-top:8px; font-size:0.82rem; color:var(--primary); font-weight:700;">
+                  أدخل الخيارات الأربعة وحدد الدائرة بجانب الإجابة المعتمدة (تظهر تلقائياً ضمن الخيارات للطالب):
+                </div>
+                ${q.options.map((opt, oIdx) => `
+                  <div class="choice-row">
+                    <input type="radio" name="correct_${idx}" ${q.correctIndex===oIdx?'checked':''} onchange="draftQuestions[${idx}].correctIndex = ${oIdx}; renderSheikh();">
+                    <input value="${opt}" oninput="draftQuestions[${idx}].options[${oIdx}] = this.value" placeholder="الخيار ${oIdx+1}">
+                  </div>
+                `).join('')}
+                <div style="margin-top:8px; font-size:0.84rem; background:var(--primary-soft); padding:8px; border-radius:8px;">
+                  الإجابة المعتمدة المختارة: <strong>${q.options[q.correctIndex] || '(يرجى كتابة نص الخيار المحدد)'}</strong>
+                </div>
+              ` : `
+                <label>الإجابة النموذجية الاسترشادية (اختياري)</label>
+                <textarea rows="2" oninput="draftQuestions[${idx}].modelAnswer = this.value" placeholder="نقاط مرجعية لتصحيح الإجابات النصية...">${q.modelAnswer}</textarea>
+              `}
+            </div>
+          `).join('')}
+        </div>
+
+        <div style="margin-top:16px;">
+          <button class="btn" onclick="submitSheikhLecture()">إرسال المحاضرة والأسئلة للاعتماد الإداري 🚀</button>
+        </div>
+      </div>
+    `;
+  } else {
+    const essays = state.submissions.filter(s => s.type === 'essay');
+    el.innerHTML = `
+      <div class="card">
+        <h2>التقييم الأعمى للإجابات النصية (بدون أسماء الطلاب)</h2>
+        <p style="color:var(--muted); font-size:0.88rem;">
+          تظهر هنا إجابات الطلاب النصية مجهولة الهوية تماماً لضمان الحيادية؛ قيّم كل إجابة بنسبة مئوية من 0% إلى 100%.
+        </p>
+        ${essays.length === 0 ? '<p>لا توجد إجابات نصية حالياً.</p>' : essays.map((sub, i) => {
+          const lec = state.lectures.find(l => l.id === sub.lectureId);
+          const q = lec?.questions.find(x => x.id === sub.questionId);
+          return `
+            <div class="q-block">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <span class="pill pill-info">إجابة مجهولة #${101 + i}</span>
+                <span class="pill ${sub.sheikhGraded?'pill-open':'pill-pending'}">${sub.sheikhGraded ? 'تم التقييم: ' + sub.score + '%' : 'بانتظار تقييم الشيخ'}</span>
+              </div>
+              <div style="font-weight:700; margin-top:8px;">السؤال: ${q?.text || ''}</div>
+              <div style="background:#fff; border:1px solid var(--border); padding:10px; border-radius:8px; margin:8px 0;">
+                ${sub.answerText}
+              </div>
+              <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                <label style="margin:0;">التقييم المئوي (0 – 100%):</label>
+                <input type="number" min="0" max="100" id="grade_${sub.id}" value="${sub.score ?? ''}" style="width:110px; margin:0;">
+                <button class="btn btn-sm" onclick="saveBlindGrade('${sub.id}')">حفظ التقييم وإرسال للإدارة</button>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+  }
+}
+
+function addDraftQuestion() {
+  draftQuestions.push({ type: 'mcq', text: '', options: ['', '', '', ''], correctIndex: 0, modelAnswer: '' });
+  renderSheikh();
+}
+function removeDraftQuestion(idx) {
+  draftQuestions.splice(idx, 1);
+  renderSheikh();
+}
+function submitSheikhLecture() {
+  const title = document.getElementById('shTitle').value.trim();
+  const sheikhName = document.getElementById('shName').value.trim();
+  if (!title || !sheikhName) { showToast('يرجى إدخال اسم الشيخ وعنوان المحاضرة'); return; }
+  for (const q of draftQuestions) {
+    if (!q.text.trim()) { showToast('يرجى كتابة نص جميع الأسئلة'); return; }
+    if (q.type === 'mcq' && !q.options[q.correctIndex].trim()) {
+      showToast('يجب أن تحتوي الإجابة المعتمدة على نص ضمن الخيارات'); return;
+    }
+  }
+  const newLecId = 'lec-' + Date.now();
+  state.lectures.push({
+    id: newLecId,
+    sectionId: Number(document.getElementById('shSection').value),
+    approved: false,
+    title,
+    sheikhName,
+    sheikhDegree: document.getElementById('shDegree').value.trim() || 'باحث شرعي',
+    sheikhField: document.getElementById('shField').value.trim() || 'التزكية',
+    sheikhBio: document.getElementById('shBio').value.trim() || 'محاضر في برنامج الداء والدواء.',
+    topicSummary: document.getElementById('shSummary').value.trim() || '',
+    ibnQayyimIntent: document.getElementById('shIntent').value.trim() || 'بيان أثر التزكية في شفاء القلب.',
+    questions: draftQuestions.map((q, i) => ({
+      id: newLecId + '-q-' + (i+1),
+      type: q.type,
+      text: q.text.trim(),
+      options: q.type === 'mcq' ? q.options.map(o => o.trim()) : undefined,
+      correctIndex: q.type === 'mcq' ? q.correctIndex : undefined,
+      modelAnswer: q.type === 'essay' ? q.modelAnswer.trim() : undefined
+    }))
+  });
+  draftQuestions = [{ type: 'mcq', text: '', options: ['', '', '', ''], correctIndex: 0, modelAnswer: '' }];
+  saveState(); renderSheikh();
+  showToast('تم إرسال المحاضرة والأسئلة إلى إشعارات الإدارة للاعتماد');
+}
+
+function saveBlindGrade(subId) {
+  const val = Number(document.getElementById('grade_' + subId).value);
+  if (isNaN(val) || val < 0 || val > 100) { showToast('أدخل نسبة صحيحة بين 0 و 100'); return; }
+  const sub = state.submissions.find(s => s.id === subId);
+  sub.score = val;
+  sub.sheikhGraded = true;
+  sub.adminApproved = false;
+  saveState(); renderSheikh();
+  showToast('تم حفظ التقييم الأعمى وإشعار الإدارة');
+}
+
+// ==================== RENDER STUDENT ====================
+function renderStudent() {
+  const switcher = document.getElementById('studentSwitcher');
+  switcher.innerHTML = state.students.map(s => `<option value="${s.id}" ${s.id===currentStudentId?'selected':''}>${s.name}</option>`).join('');
+
+  const student = state.students.find(s => s.id === currentStudentId);
+  const metrics = computeStudentOverall(currentStudentId);
+  const currentSec = state.sections.find(s => s.id === selectedStudentSectionId) || state.sections[0];
+  const secMetric = metrics.breakdown.find(b => b.sectionId === currentSec.id);
+  const approvedLectures = state.lectures.filter(l => l.sectionId === currentSec.id && l.approved);
+
+  const el = document.getElementById('student-content');
+  el.innerHTML = `
+    <div class="grid-3" style="margin-bottom:18px;">
+      <div class="stat-box">
+        <div class="val">${metrics.overallPct}%</div>
+        <div class="lbl">نسبتك الإجمالية في البرنامج</div>
+      </div>
+      <div class="stat-box">
+        <div class="val">${secMetric.inPersonPct}%</div>
+        <div class="lbl">الحضوري في هذا القسم (وزن ${currentSec.inPersonWeight}%)</div>
+      </div>
+      <div class="stat-box">
+        <div class="val">${secMetric.onlinePct}%</div>
+        <div class="lbl">الأونلاين في هذا القسم (وزن ${currentSec.onlineWeight}%)</div>
+      </div>
+    </div>
+
+    <div class="roadmap">
+      ${state.sections.map(sec => {
+        const b = metrics.breakdown.find(x => x.sectionId === sec.id);
+        return `
+          <div class="stage-node ${sec.open?'open':'locked'} ${sec.id===currentSec.id?'selected':''}"
+               onclick="${sec.open ? `selectedStudentSectionId=${sec.id}; renderStudent();` : `showToast('هذه المرحلة مغلقة حالياً من قِبل الإدارة')`}">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <span class="pill ${sec.open?'pill-open':'pill-locked'}">${sec.open?'مفتوح':'مغلق 🔒'}</span>
+              <small style="font-weight:800; color:var(--primary);">${sec.programWeight}%</small>
+            </div>
+            <div style="font-weight:800; margin-top:6px; font-size:0.88rem;">${sec.title}</div>
+            <div class="progress-bar"><div class="progress-fill" style="width:${b.sectionTotalPct}%"></div></div>
+            <div style="font-size:0.78rem; color:var(--muted); margin-top:4px;">إنجاز القسم: ${b.sectionTotalPct}%</div>
+          </div>
+        `;
+      }).join('')}
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h2>المجال الحضوري مع المشايخ (${currentSec.inPersonWeight}%)</h2>
+        ${approvedLectures.length === 0 ? '<p style="color:var(--muted);">لم تُعتمد محاضرات حضورية في هذا القسم بعد.</p>' : approvedLectures.map(lec => `
+          <div class="q-block" style="background:#fff;">
+            <h3 style="margin-bottom:8px;">${lec.title}</h3>
+            <div class="sheikh-bio-box">
+              <strong>الشيخ:</strong> ${lec.sheikhName}<br>
+              <strong>الاختصاص الأكاديمي:</strong> ${lec.sheikhDegree} | <strong>المجال:</strong> ${lec.sheikhField}<br>
+              <small>${lec.sheikhBio}</small>
+            </div>
+            <div class="ibn-qayyim-box">
+              <strong>ماذا أراد الإمام ابن القيم في كتاب الداء والدواء؟</strong><br>
+              <span>${lec.ibnQayyimIntent}</span>
+            </div>
+            ${lec.questions.map((q, qi) => {
+              const sub = state.submissions.find(s => s.studentId === currentStudentId && s.questionId === q.id);
+              const qW = (100 / lec.questions.length).toFixed(1);
+              return `
+                <div class="q-block">
+                  <div style="font-weight:800;">س${qi+1} (${qW}%): ${q.text}</div>
+                  ${sub ? `
+                    <div style="margin-top:8px; padding:8px; background:var(--primary-soft); border-radius:8px; font-size:0.86rem;">
+                      تم إرسال إجابتك ✅ — الدرجة: <strong>${sub.score !== null ? sub.score + '%' : 'بانتظار التقييم الأعمى من الشيخ'}</strong>
+                    </div>
+                  ` : q.type === 'mcq' ? `
+                    <div style="margin-top:8px;">
+                      ${q.options.map((opt, oi) => `
+                        <label style="font-weight:600; display:flex; align-items:center; gap:8px; cursor:pointer;">
+                          <input type="radio" name="ans_${q.id}" value="${oi}" style="width:auto; margin:0;"> ${opt}
+                        </label>
+                      `).join('')}
+                      <button class="btn btn-sm" style="margin-top:10px;" onclick="submitMcq('${lec.id}','${q.id}',${q.correctIndex})">إرسال الإجابة</button>
+                    </div>
+                  ` : `
+                    <textarea id="txt_${q.id}" rows="3" placeholder="اكتب إجابتك النصية هنا (تُعرض للشيخ بدون اسمك)..."></textarea>
+                    <button class="btn btn-sm" style="margin-top:8px;" onclick="submitEssay('${lec.id}','${q.id}')">إرسال الإجابة النصية</button>
+                  `}
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `).join('')}
+      </div>
+
+      <div class="card">
+        <h2>المجال الأونلاين (${currentSec.onlineWeight}%)</h2>
+        <p style="color:var(--muted); font-size:0.85rem;">حدّد الدروس الأونلاين المكتملة لتحديث نسبتك المئوية فوراً:</p>
+        ${currentSec.onlineLessons.map(ol => {
+          const done = student.onlineCompleted.includes(ol.id);
+          return `
+            <div class="q-block" style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
+              <div><strong>${ol.title}</strong></div>
+              <button class="btn btn-sm ${done ? 'btn-gold' : 'btn-outline'}" onclick="toggleOnlineLesson('${ol.id}')">
+                ${done ? 'مكتمل ✅' : 'تحديد كمكتمل'}
+              </button>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </div>
+  `;
+}
+
+function submitMcq(lectureId, questionId, correctIndex) {
+  const checked = document.querySelector(`input[name="ans_${questionId}"]:checked`);
+  if (!checked) { showToast('يرجى اختيار إجابة أولاً'); return; }
+  const ansIdx = Number(checked.value);
+  const score = ansIdx === correctIndex ? 100 : 0;
+  state.submissions.push({
+    id: 'sub-' + Date.now(), studentId: currentStudentId, lectureId, questionId,
+    type: 'mcq', answerIndex: ansIdx, score, sheikhGraded: true, adminApproved: true
+  });
+  saveState(); renderStudent();
+  showToast(score === 100 ? 'إجابة صحيحة! حصلت على 100% للسؤال' : 'تم تسجيل إجابتك');
+}
+
+function submitEssay(lectureId, questionId) {
+  const txt = document.getElementById('txt_' + questionId).value.trim();
+  if (!txt) { showToast('يرجى كتابة إجابتك النصية أولاً'); return; }
+  state.submissions.push({
+    id: 'sub-' + Date.now(), studentId: currentStudentId, lectureId, questionId,
+    type: 'essay', answerText: txt, score: null, sheikhGraded: false, adminApproved: false
+  });
+  saveState(); renderStudent();
+  showToast('تم إرسال إجابتك النصية للتقييم الأعمى في بوابة المشايخ');
+}
+
+function toggleOnlineLesson(lessonId) {
+  const st = state.students.find(s => s.id === currentStudentId);
+  const idx = st.onlineCompleted.indexOf(lessonId);
+  if (idx >= 0) st.onlineCompleted.splice(idx, 1);
+  else st.onlineCompleted.push(lessonId);
+  saveState(); renderStudent();
+  showToast('تم تحديث نسبة الإنجاز الأونلاين');
+}
+
+function renderAll() {
+  updateBadges();
+  renderAdmin();
+  renderSheikh();
+  renderStudent();
+}
+
+renderAll();
+</script>
+</body>
+</html>
