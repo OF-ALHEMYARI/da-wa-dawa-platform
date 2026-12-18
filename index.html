@@ -448,23 +448,7 @@ function resetDemo() {
   state = structuredClone(defaultState);
   currentStudentId = state.students[0].id;
   saveState();
-  
-const THEME_KEY = 'da_wa_dawa_theme';
-function applyTheme(theme) {
-  const isLight = theme === 'light';
-  document.body.classList.toggle('theme-light', isLight);
-  const btn = document.getElementById('themeToggleBtn');
-  if (btn) btn.textContent = isLight ? 'الثيم: داكن 🌙' : 'الثيم: أبيض ☀️';
-}
-function toggleTheme() {
-  const next = document.body.classList.contains('theme-light') ? 'dark' : 'light';
-  localStorage.setItem(THEME_KEY, next);
-  applyTheme(next);
-  showToast(next === 'light' ? 'تم التبديل إلى الثيم الأبيض' : 'تم التبديل إلى الثيم الداكن');
-}
-applyTheme(localStorage.getItem(THEME_KEY) || 'dark');
-
-renderAll();
+  renderAll();
   showToast('تمت إعادة ضبط البيانات التجريبية بنجاح');
 }
 
@@ -1098,6 +1082,21 @@ function renderAll() {
   renderStudent();
 }
 
+const THEME_KEY = 'da_wa_dawa_theme';
+function applyTheme(theme) {
+  const isLight = theme === 'light';
+  document.body.classList.toggle('theme-light', isLight);
+  const btn = document.getElementById('themeToggleBtn');
+  if (btn) btn.textContent = isLight ? 'الثيم: داكن 🌙' : 'الثيم: أبيض ☀️';
+}
+function toggleTheme() {
+  const next = document.body.classList.contains('theme-light') ? 'dark' : 'light';
+  localStorage.setItem(THEME_KEY, next);
+  applyTheme(next);
+  showToast(next === 'light' ? 'تم التبديل إلى الثيم الأبيض' : 'تم التبديل إلى الثيم الداكن');
+}
+
+applyTheme(localStorage.getItem(THEME_KEY) || 'dark');
 renderAll();
 </script>
 </body>
