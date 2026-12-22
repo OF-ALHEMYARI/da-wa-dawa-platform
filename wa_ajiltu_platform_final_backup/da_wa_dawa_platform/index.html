@@ -1,0 +1,1103 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>منصة وعجلت إليك رب لترضى</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --primary: #d4a84b;
+      --primary-light: #e5be67;
+      --primary-soft: rgba(212, 168, 75, 0.12);
+      --gold: #c58a3b;
+      --gold-soft: rgba(197, 138, 59, 0.14);
+      --ember: #7c2d12;
+      --bg: #0b0b0d;
+      --card: #141417;
+      --card-elevated: #1b1b1f;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --border: #292524;
+      --danger: #ef4444;
+      --info: #60a5fa;
+      --radius: 14px;
+      --shadow: 0 8px 28px rgba(0,0,0,0.45);
+    }
+    * { box-sizing: border-box; font-family: 'Cairo', system-ui, sans-serif; }
+    body {
+      margin: 0;
+      background: radial-gradient(circle at 15% 10%, rgba(124, 45, 18, 0.18), transparent 45%),
+                  radial-gradient(circle at 85% 0%, rgba(212, 168, 75, 0.10), transparent 40%),
+                  var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      min-height: 100vh;
+    }
+    header {
+      background: linear-gradient(135deg, #09090b 0%, #161311 55%, #2b140d 100%);
+      color: #fff;
+      padding: 14px 24px;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      border-bottom: 1px solid rgba(212, 168, 75, 0.28);
+      box-shadow: 0 6px 24px rgba(0,0,0,0.6);
+    }
+    .header-inner {
+      max-width: 1280px; margin: 0 auto; display: flex; flex-wrap: wrap;
+      align-items: center; justify-content: space-between; gap: 14px;
+    }
+    .brand {
+      display: flex; align-items: center; gap: 14px;
+    }
+    .brand-logo {
+      width: 60px; height: 60px; border-radius: 50%; object-fit: cover;
+      border: 2px solid var(--primary);
+      box-shadow: 0 0 18px rgba(212, 168, 75, 0.35);
+      flex-shrink: 0;
+    }
+    .brand h1 { margin: 0; font-size: 1.3rem; font-weight: 800; color: var(--primary); }
+    .brand p { margin: 0; font-size: 0.82rem; color: #d6d3d1; }
+    .nav-tabs { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .nav-btn {
+      background: rgba(255,255,255,0.06); color: #e5e7eb; border: 1px solid rgba(212, 168, 75, 0.25);
+      padding: 8px 16px; border-radius: 10px; cursor: pointer; font-weight: 700;
+      font-size: 0.9rem; transition: 0.2s; position: relative;
+    }
+    .nav-btn:hover { background: rgba(212, 168, 75, 0.16); color: #fff; }
+    .nav-btn.active { background: linear-gradient(135deg, #d4a84b, #b8862b); color: #111; border-color: var(--primary); }
+    .badge {
+      background: var(--danger); color: #fff; border-radius: 999px;
+      padding: 1px 7px; font-size: 0.72rem; margin-right: 6px; font-weight: 800;
+    }
+    .reset-btn {
+      background: transparent; color: #d4a84b; border: 1px dashed rgba(212, 168, 75, 0.5);
+      padding: 6px 12px; border-radius: 8px; cursor: pointer; font-size: 0.8rem;
+    }
+    .reset-btn:hover { background: rgba(212, 168, 75, 0.1); }
+    main { max-width: 1280px; margin: 24px auto; padding: 0 18px 60px; }
+    .portal { display: none; }
+    .portal.active { display: block; }
+    .sub-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+    .sub-btn {
+      background: var(--card); border: 1px solid var(--border); color: #d1d5db;
+      padding: 8px 16px; border-radius: 10px; cursor: pointer; font-weight: 700; font-size: 0.88rem; transition: 0.2s;
+    }
+    .sub-btn:hover { border-color: var(--primary); color: #fff; }
+    .sub-btn.active { background: var(--primary); color: #111; border-color: var(--primary); }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 20px; margin-bottom: 18px; box-shadow: var(--shadow);
+    }
+    .card h2, .card h3 { margin-top: 0; color: var(--primary); }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+    .stat-box {
+      background: linear-gradient(145deg, #191817, #121110);
+      border: 1px solid rgba(212, 168, 75, 0.28); border-radius: 12px;
+      padding: 16px; text-align: center;
+    }
+    .stat-box .val { font-size: 1.7rem; font-weight: 800; color: var(--primary); }
+    .stat-box .lbl { font-size: 0.85rem; color: var(--muted); }
+    .podium { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 18px; }
+    .podium-card {
+      border-radius: 14px; padding: 16px; text-align: center; border: 1px solid var(--border); background: var(--card-elevated);
+    }
+    .podium-card.rank-1 { border-color: #d4a84b; background: linear-gradient(180deg, rgba(212,168,75,0.14), #181715); }
+    .podium-card.rank-2 { border-color: #9ca3af; }
+    .podium-card.rank-3 { border-color: #b45309; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { padding: 10px 12px; border-bottom: 1px solid var(--border); text-align: right; color: var(--text); }
+    th { background: #1c1917; color: var(--primary); font-weight: 800; }
+    .btn {
+      background: linear-gradient(135deg, #d4a84b, #b8862b); color: #111; border: none; padding: 9px 16px;
+      border-radius: 9px; cursor: pointer; font-weight: 800; font-size: 0.88rem; transition: 0.2s;
+    }
+    .btn:hover { filter: brightness(1.08); }
+    .btn-gold { background: linear-gradient(135deg, #e5be67, #c58a3b); color: #111; }
+    .btn-outline { background: transparent; color: var(--primary); border: 1px solid var(--primary); }
+    .btn-outline:hover { background: var(--primary-soft); }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-sm { padding: 5px 11px; font-size: 0.8rem; }
+    input, select, textarea {
+      width: 100%; padding: 9px 12px; border: 1px solid #3f3a36; border-radius: 9px;
+      font-size: 0.9rem; margin-top: 4px; background: #0f0f11; color: #f3f4f6;
+    }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--primary); }
+    label { display: block; font-weight: 700; font-size: 0.86rem; margin-top: 10px; color: #e7e5e4; }
+    .pill {
+      display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 0.76rem; font-weight: 700;
+    }
+    .pill-open { background: rgba(34, 197, 94, 0.16); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.3); }
+    .pill-locked { background: rgba(156, 163, 175, 0.12); color: #9ca3af; }
+    .pill-pending { background: rgba(245, 158, 11, 0.16); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.3); }
+    .pill-info { background: rgba(96, 165, 250, 0.16); color: #93c5fd; }
+    .sheikh-bio-box {
+      background: #1b1917; border-right: 4px solid var(--primary); padding: 14px;
+      border-radius: 10px; margin-bottom: 12px; color: #e7e5e4;
+    }
+    .ibn-qayyim-box {
+      background: rgba(124, 45, 18, 0.22); border-right: 4px solid var(--gold); padding: 14px;
+      border-radius: 10px; margin-bottom: 14px; color: #fef3c7;
+    }
+    .q-block {
+      border: 1px solid var(--border); border-radius: 12px; padding: 14px;
+      margin-top: 12px; background: var(--card-elevated);
+    }
+    .choice-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+    .choice-row input[type="radio"] { width: auto; margin: 0; transform: scale(1.2); accent-color: var(--primary); }
+    .roadmap { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
+    .stage-node {
+      flex: 1; min-width: 170px; padding: 12px; border-radius: 12px; border: 1px solid var(--border);
+      background: var(--card); cursor: pointer; transition: 0.2s;
+    }
+    .stage-node.open { border-color: rgba(212, 168, 75, 0.45); }
+    .stage-node.selected { background: rgba(212, 168, 75, 0.12); border-color: var(--primary); box-shadow: 0 0 16px rgba(212,168,75,0.18); }
+    .stage-node.locked { opacity: 0.5; cursor: not-allowed; background: #101012; }
+    .progress-bar { height: 10px; background: #27272a; border-radius: 999px; overflow: hidden; margin-top: 6px; }
+    .progress-fill { height: 100%; background: linear-gradient(90deg, #9a3412, var(--primary)); }
+    .toast {
+      position: fixed; bottom: 20px; left: 20px; background: #1c1917; color: var(--primary);
+      border: 1px solid var(--primary); padding: 12px 18px; border-radius: 10px; font-weight: 700; display: none; z-index: 999;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.6);
+    }
+
+    /* ==================== LIGHT THEME (أبيض) ==================== */
+    body.theme-light {
+      --primary: #9a6b1f;
+      --primary-light: #b58029;
+      --primary-soft: rgba(154, 107, 31, 0.10);
+      --gold: #b8862b;
+      --gold-soft: rgba(184, 134, 43, 0.12);
+      --bg: #f8f9fa;
+      --card: #ffffff;
+      --card-elevated: #fcfcfd;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --border: #e5e7eb;
+      --shadow: 0 4px 20px rgba(0,0,0,0.06);
+      background: #f8f9fa;
+      color: #1f2937;
+    }
+    body.theme-light header {
+      background: linear-gradient(135deg, #ffffff 0%, #faf7f0 100%);
+      color: #1f2937;
+      border-bottom: 1px solid #e5dcc5;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.06);
+    }
+    body.theme-light .brand p { color: #57534e; }
+    body.theme-light .nav-btn {
+      background: #f3f4f6; color: #374151; border-color: #d1d5db;
+    }
+    body.theme-light .nav-btn:hover { background: rgba(154, 107, 31, 0.12); color: #111827; }
+    body.theme-light .nav-btn.active {
+      background: linear-gradient(135deg, #b8862b, #9a6b1f); color: #ffffff; border-color: #9a6b1f;
+    }
+    body.theme-light .reset-btn, body.theme-light .theme-btn {
+      background: #ffffff; color: #9a6b1f; border: 1px solid #d6c299;
+    }
+    body.theme-light .reset-btn:hover, body.theme-light .theme-btn:hover {
+      background: #faf5e8;
+    }
+    body.theme-light .sub-btn { background: #ffffff; color: #374151; border-color: #e5e7eb; }
+    body.theme-light .sub-btn.active { background: #9a6b1f; color: #ffffff; border-color: #9a6b1f; }
+    body.theme-light .stat-box {
+      background: #ffffff; border-color: #e5dcc5; box-shadow: 0 2px 10px rgba(0,0,0,0.04);
+    }
+    body.theme-light .podium-card { background: #ffffff; border-color: #e5e7eb; }
+    body.theme-light .podium-card.rank-1 {
+      border-color: #d4a84b; background: linear-gradient(180deg, #fffdf5, #ffffff);
+    }
+    body.theme-light th { background: #f8f6f0; color: #9a6b1f; }
+    body.theme-light td { color: #1f2937; }
+    body.theme-light input, body.theme-light select, body.theme-light textarea {
+      background: #ffffff; color: #1f2937; border-color: #d1d5db;
+    }
+    body.theme-light label { color: #374151; }
+    body.theme-light .sheikh-bio-box {
+      background: #f8fafc; color: #1f2937; border-right-color: #9a6b1f;
+    }
+    body.theme-light .ibn-qayyim-box {
+      background: #fdf8eb; color: #451a03; border-right-color: #c58a3b;
+    }
+    body.theme-light .q-block { background: #fcfcfd; border-color: #e5e7eb; }
+    body.theme-light .stage-node { background: #ffffff; }
+    body.theme-light .stage-node.selected {
+      background: #fdf8eb; border-color: #9a6b1f; box-shadow: 0 0 12px rgba(154,107,31,0.12);
+    }
+    body.theme-light .stage-node.locked { background: #f3f4f6; }
+    body.theme-light .progress-bar { background: #e5e7eb; }
+    body.theme-light .pill-open { background: #dcfce7; color: #166534; border-color: #bbf7d0; }
+    body.theme-light .pill-pending { background: #fef3c7; color: #92400e; border-color: #fde68a; }
+    body.theme-light .pill-info { background: #dbeafe; color: #1e40af; }
+    body.theme-light .toast {
+      background: #1f2937; color: #ffffff; border-color: #d4a84b;
+    }
+    .theme-btn {
+      background: rgba(212, 168, 75, 0.14); color: #f3e8c8; border: 1px solid rgba(212, 168, 75, 0.45);
+      padding: 6px 12px; border-radius: 8px; cursor: pointer; font-size: 0.82rem; font-weight: 700; transition: 0.2s;
+    }
+    .theme-btn:hover { background: rgba(212, 168, 75, 0.25); }
+  </style>
+</head>
+<body>
+<header>
+  <div class="header-inner">
+    <div class="brand">
+      <img src="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAQDAwMDAgQDAwMEBAQFBgoGBgUFBgwICQcKDgwPDg4MDQ0PERYTDxAVEQ0NExoTFRcYGRkZDxIbHRsYHRYYGRj/2wBDAQQEBAYFBgsGBgsYEA0QGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBj/wAARCADwAPADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD4JO6FtynchpWXH72L8RUcUuPkflTTzmFtynKGgBSBKu5eHHUUAiVdj8OOhoZf+WsX4iggTLuThx2oAhcOGw1MpzszH5uoptAC5pCaKKACiiigAooooAKKllt5YUR3X5XGQRyKioAKKs2dqLqVkL7cAmq7KVcqcZHHFACUUVNJbyQxpI4wG6etAEXQUD1paUCgYYo5paKB2HLVqBGYjFVV61q2IjbjPPpUjRIRNCoZWOPalF9IPvAGn3MqrGVBrJdzu4NAzXXUR/EmKmW/jPymsNZCTgmpAx9eRSbGkbf26IjBJzS/boR3rE8xvSjzG9OKB2Myl3Nt254pKKsxHxyNG3HT0qZlx+9i/EVWp8chjb27igAkcOc4waZUkuwvlO/ao6ACiiporWWaFpIwCF6jPP1oAhqe0txc3HlF9uRwaiCOzhQpyeBx1rVsrCSENJPC6up6EZ496AM2W3lhYhkOAcbsHFSW9nLLKA4MakZ3MMD862Li9tYG3LNvLLhkIOT7HsapS61KUCwqyYGASc49vcUAXpLRZLFDKhdFOM7j+XFVho9uQ5+0SAdUG3PHvis83l3JnbIwHUhOB+lQb3Y8u3XPWgDobeK1jcBZIkXHD5BBP8x9Kils7W5cByEcHOUIyR+HB+vWsm2tZ7u4EMCb3OT1x0Hqaj2lWIIII7EYxQBrDS7eN3+YyjOBkYK/Uf1qW7sRIqwFthAyuDke3Hp/KsVTJuAjL7jwAucn2qZLy8ibb5z/ACn7rc4/OgY17O5jKiSBxu4Xjg1NBZE7jcBkAHfirCaq5ULLFle+0n8xnvVuOe2lg2xyHzM/MCAufw6GgdjBIwxorSutOcF5oFUxg8qpyRVZbOYuFdGXPcipGiBanjkKEEGo5o/KmKA5x3oXJNAyd5DJTNhJzzVy1g3nkcVaewVhmNgD6GkVYyNpBp3BAPerklnKn3kOPXtURhPpQUkRKBj7xpwGO+RTvKPpT0TjaaQ0jIooorQ5gooooAKKKuWMVvPuilBDnlWBNAFOtTS0KoZd/DHbtz/nNOj02BCDJIwZT14Kn2PcUXmooq+XagJnrs+7+VAFq6uYLXKiRJVI3BRnH/1jWVdahNcsMnAHQ9/zplrbvf3whEgV3BO5umcf5FPbTb5S+LWVlRtpZVJGfrQAllZS37yrG6hkQv8AN39v5/lVfy33hNjbjwBjk/SulstMGkh5L1oVuA2P9apAXbn+vUZ7etLc+IrS3uybESzqkhaJ3Gwp7jryeAeAOOnPABDoGnXAfzCoP2hTEseMscnHIJHU9B3waRfDQnnjEF4qIzFXaRT8p6jGOvGPTHeqU+v6jNLvSQQ4+6UGSvOThjyOeetU2u7qVgZLmVjjbkuenpQB2Gi6LDazRMZl85gQ0rNtRc9B7cDvzyKguvD1tdzI0M4ty24vvBfjGQQBkj09M9K5qKYjO4ls9zzmmvMxJ2sR9DQM6DT9ENtcxSF2knUGQqoG0AZPGevCtnpjFZmoabcfajPCDOshZj5a5K465xx05/GqKXVzF/q7iZckk4cjk9av22u6hC2Wk8wc9SVIz1wRjGaAsJp+mz3ckYEbKjnAkZTt/OpbnT0iuHSJ96qxAPqPWtXTvEFoxxdxtHIUCqy/cU5HpyF6nHqaku7dLhPtdpJERsGVBOZGyehwATjr9KkpGXG00cQydwHTd/LNKskTo21m3jqpHOP61Z+yuXxMwjjAyzAhse3XrWFI+ZSVPQ8EUDHXcJjm3AHaeenQ1Gi9KuQ3QlTyZh97j2P+FWYbNN4fy9vt2/GkUQ207RHpuX0NacU0c3Q4PoetRNCjZ3KBVJxscgcihlJGyEGMUht4XPKD8KzY7yVBjfke9WU1Ad0pFJEpsYu2aT7BH2pReqf4acLxMdKVykmcbRRRWpxhRRT4WRZlMiB1zyp70AMrU062dYzPIgEbD5XPqPpU8NjBI3mwRbxjOwjdxVe8u/LT7PAAikc7WyKAEvtSklVYUcFVGNw649M9xWe8ckZAkRkJ5+YYpvWut0/bJZW8l5NEjpF5kcrHO1R0GRkjpgn3FAGTo2myzOL2WPFuNypIzAKZAMgc9cdav6hrlvCVFmrNcBSGk3BlBOcYOOcA4x0yMiqGoa1LMGgtW2REAMwXYz9c9+M5rIoAmuLu4unDTys+Pur0C/QdBUNFFABSr1pKfg54oGLS471LHCXNSm0fblfyoAqYNKDT2UqeetMI54pMpDgT2qeG6uLd90Mrocg8H0OagCNjpRg0hm5b6pHPEtvIixPu+9liCD2HXH075qrcadMk2Yo9yuSyrHklRnoR2qgozxWxY3RWPy7h2MZxzjJA5/Pg/wAqTKSM3yJfJMpTCA4JNX7G5ZWVGJI6Dn9Oak1JS0G5CwTdgA85HPOenpz71XtYtxzjNIpI07zKDeM/N+lZMrE81vIQ8IidsN2J4/Ws25PlbigBJ4LDv70FJFAE96eGIGaEjJ5xmpBGc8ipNEhAxxzUgJNKsRPOKeIzSuUkc5RRRW554U5EaSRUXGScDNS2sUE0hSaQoexHQ1pwWSwIZDGsoB++QePxFABcu9nbqGUpKBg7eMH1FZtrCt3eiOScRbsnewyM+9LeTmacj+FeBTLSCW6vooIIvNkdgFT+97UAa1roQFypuZwF3jaoXcGXPc54/I8VDq+qrdEW9mPKthz5aEhcnsB6Cr2tag9tbNYQuw807zleVHIxuPOe3HGBiuboAKKKcqFj0oATFG01bjhGMmpxChGCoxQBnhTU8cfPzCtfQrW0bxLYreW8lxbGZRJDGcM65GVB5wSOK+u/Fvgz9nGa6hsfEmn6n4F1RoUk+zlCVCsuQeNw/lznPNAz43jdFwKsBsrkV9HT/B39ncqZYvjCVQc4NsSaxZ9N+BGh3qaZ4ZvLjxFqsp2x3mrsLWwtz/fcfefHoeD79KGCPn25ZS3FTWGkanqd3Hb2FlPPK5wqRoWZvoBya9b1mx8A6RKZppm12ytJg1xc2a+T9vunBJRHI/dwqqnnGWJJAGRjRuvEvjO88HKfCFnp/hrSpbW5uzb6XGYXMMJAZnmOZHycgZbkjpUlo4UfDC90u3+0+MNWs9ATGfInfzLo+wgQlgf97aPeuIuooYryRLaVpYgx2swwSM8EjJwamL3t/qJimlYyO2Dk9T6mvVbj4F6/aeGLWWbSNW/tO8hS7iYRqlpDAc5M0rEbTgbuwAIzzQUjyJRVyMfuulRy2729w0T4JU4yDkH6VMoxEaRSQ+zufKcwvgI/BbjgHrV2K2igZZW3xx7clSc59xWOcc1pWMpniMLOAwXarMcgDkZP0z+tIpIS4uQzkxZC545zilGLm2PzBT7dzVJgUdlY9DipbaUJKBuwDxUlpFq2hZcNjPtV3y4JPvxFT6impKYSGLB8DpnIp630Dt/q/L+nSgtIBYg/ckB9jTvsMoH3fyqaN43OQQR7VoW5HepLSPMqKKckbyNtjUsfQV0HmCLneMDJz09a2LmYwWhZC6FxtK5OV9ie4+tU7azbzczB02njA70/VJ2kmCMWOB1br+NAFa0Fq1yBeM6xkfeTsf8ACuitbG2sLWS7CRyLH8zyt95Qcjjn6Dp16muWAyQPWt/XXMNpFbmSKR3++6dGxjkDtyefU0AYs88lzcNNKcu3X+VRUUoGTQAqruNWVCouaYg2rmjZNIMpGzD1AoA67RfAniTXPAer+MbKzJ0jSioubgkAKWIAAz1PIzjoCKr+FfCviLxhd3NtoGk3N89tC08/kIW8tF6sf8812vgP4ZfFrxj8M9Ri8PW9ynh/d9oljeURR3DoDjaCfnYAnp/OuP8ACvxA8WfDu6v4PDmqTWLXMfkTtEcF1zn8CD0I5HNAD9Y0PX/A/iSK21W1m0/UIdk6pICrrkBlb24IINe2wfCLxh8a/DMXjo+L7XU9euAfPspW2tCq8Kueg4GcYA56nmvIden8QeMUh8deJ9TlvLy/vmtcvgcIiH6ADeoA6da9T+KuqeKdO+Kfhrwp4Sezgv7XS7WCKDQmK7WZNxUsDktkk5J6EUDOYvP2c/i5bTNEPC15IAcbowGB/EGtTw1+zh8RbHVrfW9dsLHSrO2kWV5NWuEhiIU5w2SSRx0xVXVfiV8d9GY2eoa1r1u44KzO6H9a4DXPFfj3xDNu1fUNQuzn/lvKz/zNJjSPdL34Uad4p+Fest4U16y1B7HVlutQvnb7PbgGJsmPdzsXJ5PLdh0zyo8V6Fo+lHwvHe2179n0CfTVubcMEnllufMGNwB4U85HY+ldD8PvFPhPS/Bfh+x/4Qu+1PVFklfU0eUlLokERLsH31B2nBHGDyc1y194N8N+C71tR+IkF5Hd3jGS30XT5kjngjOT5kpYNsGcBUPzHknAHKKRQ8TeBLCH4jaPC15b6VZXmmWdybuZW8tN0CliQoJJJB4HUmvVfGOr6lr3wkTST47lm0qzQQWsbW0jfbpVHyq0pCBiBzgAqgAyScE1dP8Ajp4R1/wvp2h6n8OdO1LVrGMWtlNO5ZSg4RSoAZz0GM4J9M4rznxnfePdT+K6aLrlhcw6rGVgt9NjgCCJW5WOKJeApz269SaCkjjde8Ja94ea2k1zSri1S8iFxbySpgTRk4DL7Vzk+1AQvAr3z48eMrnUG0rQNWtbGHUNJsEt7mO0bekUpwTHu7lQFBxwDkDpXz1NLvb2qWXEjNPikaOVZFJ4P5+1R9acKk0SNiTynhWZyZsLvAIPHU4/zxxWazBpWcIEB6BRgCrdniW0khdmyAcYxnHX8s1VZHRyrqVYdQRikzRIvxs0lqSpGcc89agRgaW1LZKAZz2xUzQKXyMJ6ikWkIjYPBIq3DcSoR85FUsbTgEH6VICalstI5WlV2Rw6MQw6EUlFdR5BtWdzLLD5hKOy/eBGfzB6isu5cPdu3GM/wANXrFPKs5GkiwfvBs84+ncVmty5PHWgDf02DTjOJrWVgfu5mAO3uegPbjIHHb1rM1eUyatIpk3+XhN2eCQMEj61b0AAyXCPIoTareW6khjnAPtjJrMmLSXMjksxZict1PNAEOKmhjLNSJCTV22VEYbzQBteFvCtx4n8SQabHLHBCQZJ7iXhIIlGXdvYAE+p6Dk1754U+JnwF8NRy+Er/4dy3+mbdj6xcKGupmH8e3jyx6KrZHfJrz/AODvxJ0X4c+Kb691vw3FrtjfWhtJYXYAqpYEkZBBzgcV6fd/GH9nO8cvL8G5Ax5JSUL/ACNAGL8R/jR4GstMlj+FcevW9/cQG0a6uZtkdtbkYMcUY4GRxntzjk5rz34YfCqz8XJceJ/GmuJoHhq3kCTX0oy0shGRFEv8TY5PoOTXpNz4k+CvirTryDw58NP7Mkjj3yX93Kxhs06GRsNyR2X+JsDmtqPx9+zpqngnTNE8QWniFY9PRoobe2ARFBPLnBwztjcx98dAKAPJ/jBP4B0lNM8NfDnWbjVrC133L3Uox+8k2gqBgdBGvOO/tXn+h+KtZ0TxXD4gtbyVL2L7s2dxAxgjnORjjB7V7xeS/so3C/6Pb+LIG9TtasuY/syRt+5tvF8wA9YlzQNG9oH7U12lhHZ694b0TU4wNp8yDYT+Ayv5CtWb9oT4byKZW+FGgNP1yduM/wDfFcTNqP7NMcQ+z+HPF8rjruu4lz/46a4jxdrHw4urYReE/Cl7prBsma6vzcFlx027AB65zSKSPS9c/ac1MWUlr4S0XR/DoYbfM0+2AlA9nI4/AV4bqerX2sahLe308k0sjF3eRizMT1JJ5JrMRFMmVGBVxUBGMUi0iO31C707UoL6xnkguIJBJFLG21kYHIIPYg1ta/478R+IfEcviC/1K5bVJsiW5RyjEEYwCuMDHGBxiskWik12PgD4V638RNQvoNHltLeGwhE9zdXkhSOME4UcAkseePY1LdikjiLm/ubpcSuWPck5zVUKT1rrPEngnU/C+o/ZdR8p1YsI54H3pJg4OD1B9jzzWOtiMdaTZojOCU5U5rQ+w4704WR9RSNEV7TAulDZ2twcdfX+lWJyiAYhU7hwWp8dltkUnGMirdzYEsJADyMEk55qS0ZcClZAefTirEqnAHJPrVmOyIYdKuPYF0B3dOxqWzRGOI6lWPjpWiungnk4qZdOO7qAKhmkUeeYqxbLakETlg3b0phXL/KKmjty3Wu08Q0Ckf2Z9hO4D5cDI/xFZ9tapJcKs7mND1YDP+frWzAqnTiZHRiBgf3hWW9wo4UUAbtpbQQ2DJHcZQKWxt++Tng49QO/pXOZjQcc1p6bc+daTxSTcIMqu37oPUg9qwixPWgCdp/So/NPrUeaBljigCdbhl6MRUgupPWrsHhbWro6etpaNcSX8TzW8cXzMyqzKeO3KN+FTDwjrP8Awmh8LOkMeoLN9nYPIFRXx3c8CgZSW9vFgaBJJhE5DNGCdrEdCR0JGT+dAluOyP8Akavw+DPFE+oXFlFot209tIIpk2f6tj0DHoK0rX4b+KbrRptTjto1ghhM0gd9rLxu24I+9tw2PQis6lWFPWbsVGLlsYIe6/55P/3yaPMuuixSf98mt+88FvB8KbDxhDezSvcXrWctmYCvlkKWVg2fmBAPb88GooPAGv3FvcTQpCyW9kl+5Llf3bKWAGRycKeKzWIpvW/WxaptdDF3XR/5ZSf98mlCXD8mFx/wE1evvCfiDStItdT1LTpra3uZHjiMgwSyY3AjqOvf0PpWgvgrXgulFbZDHqi7raQSAoTgnaxH3WAGSDzyK1EYmJIx/q2/I1JHcbfvKQa1H8C+L/saXn9h3hgkt/tSyBcgxf3uvpzjrjmqviLwzqPhbW20vUzEbhY1lzE+5SGGRzQUiNbodFUljwAO59K+nJ4PDHwq+EsmhWGoXUviC9jS41KcuAgm28RKo/hXJHqTk14B8MLG2v8A4jWsl2VMVlG97sYZ3tGMoMf7xU/hWn4jvrm71m5luZnkdmJy5zyTUPUuxNqOsPqumTWl3IztkzI5P3Xxx+fSuPF2vpWrb5S+VX+YEBj71m67bJDrDSRcRzfvQB/Ce4/P+dBcUAu0Pani7THQ4rLyc8E08E9M0rmqRv6Tb3es67Z6Tp8Pm3V3MsESE4yzHAyew96+j9Y+B3gfSvhxPL/bt/c6/DHuaZWUQGT+6ExnbnuTnvXgfwwkEfxe8Pu2cfau3X7rCvqPxRPBeaS1rbae9pHGvzF23MT/AHvas2xvc+RXutsjApsIOCueh71KNQkDdsUmvQrB4ovo0XanmkgfXmqK0mzeKNT7czY4H5U9bpj0rPWrEY5H1qGzZROQUKgyad5rudsa5+lV3Y5xmmpNJG2UYjPX3rvPnzWiR2gKKmePm/z2rK2FpgjOqAnG5ug+tX7KXzvlZm3j2yDVa5TFwy8daANKzSGCLy/tPybixKjPp15HbjrjrWDKpSZkIwQSMVq2L+ROitIVjcjcNu76cVS1CIR3zgAjIDYPrQBUpygg5DKPqabSjrQB1OiePPF3h+0W10rX5YLdAyrASHRQxycKQRyan/4T/wAbyyFn8WXrE8nMxOf0rk413HFX4LfjJ60DOob4g+N3t5Ip/GGoskoxIv2lvnGMc+vHFUB4u8UwWsMFt4qvo4YceVGt04WPAwMDtxxWLLC6tgj8aYIWzkjFROEZfErlJtbGmnijxLGkKR+JLtVgkeWJRcPhHf7zAdicnJ70+78X+K762NveeJ76eIjBR7lypGMYx9CR+NY8sahfeoMDPWo9lDflRakzrB8RvHQtYrb/AIS7UWiiUKiGcsFHtmnJ8SPHUQATxXqS4bcNkxGDjGfr71zcGnX9zZT3tvY3MttBjzp44mZIs9NzAYX8agqwR14+KPxCCBB4u1TaowoM2dvbj06np6mufv8AVNR1a9a71K8mup3+9LM5Zj+JqiOtSDrQy0fRXw38Zaf4M+A0NpHo1l9q1OWaa6vDErSyoHKohYjO0BTx05Jrym+uEuL+7mQEr5jMgPYZyBV3R9Rjufh9b2pBaS1Z4iD2BJYfz/SsaZJo7gKV2+YO9RaxSRKheRxOoPyDnjtXUyafpmpeCpbIRj7cW82KU9Q4HT6EcGuYtCIS8czYyuPwNdh4T8L67qfkh5LezhYcSzyc49Qo5NJmiPLyrKxVlIYHBB6g09RXpnxB+HS6cH1bQbq41MRr5l+BDgR9t646r69x16dPNlHapuax1Nbw1fnSvF+l6kuM291HIc9MBhn9K+r/ABNo9xaeHW1SfWFLTDiGFSVxj1NfIdupM3HYHn0r7MtE/wCEl+F/h9mYbprOMkNkDO0ZwehqJMclsfJviUM3iOZ2XBY55GKzEFer/FvwRcaJdW2prFiFz5bH+Rry0Jh8VLZ0U9UKi5OasxLyOOc0xF6Zq1EvTjvWbZvFHn0/3jioRyas3C/vDUAXmvSPmy/pgYT7lbGKferm5D+vr1pbGWCNM4O7vU11mVemQOQRj/JoAII1CLOZlTacdeemM+3WoNQhR4UeMEFeGB6cnt+Rpkv+pFWNPk86GSGbewAzuZuFGMY/woAxmUg4NNAO6rV1EY5yjDBHBFQYx0oAkQ7SK1bV0dODzWSgJNWokKjdkg0DNNioHNUp5cZC015mxjOfeq7k0mUi5o2k33iHxHZ6JpyB7q8mWGME4GT3J9B1P0r6l8ffDvwd4f8AA3hrwS9jbiFRElxqkEK/aXlZhvlDdc8nAPGMCvF/2f8ASX1j476XDGm4xRyzHH8OFxn9a9l/aAstS0i+tJY5iY42RiO+M+tZSfvJFIp+NfE9h4N0uP4f+CY47LQICymJcO927cM8zfxsffgDgACvl+4jaO9miKhSsjKVB4GD0rrdY1Sa41K4uppmdUbILdT6Cur039nvxxqvhP8A4SS+vdF0gXC+dDaX1wwnkB5BKqp2Z/2iKasikeSLTx0q7q+jaloGryaZqtsYLmPqM5DDsykcEH1FU6ZaR2Hge5gWHUbOUgO4SRM98ZB/mK0LnT57xJprZNwg+bPr6gVxNlcNaX8VypI2MCfcdx+VerW8v+hfuAojZcrjoc9DUlpHP6HZR32px3N1ExgjGMkcE16BBdyNdJbQrvjGMuo7evtipfD+hRp4Bae9GwzEtAQPu8/qKk8P2FxHEmyRRLdTCEL1O3PJ/nUspHoXhrS4LWzWKSb7Tfagy26xgkD5j3+gOTVXxJ+yHLqbRah4D1+2gEvzS2Wp7gseSeUkUE4/2SOPWur8KWUU/j5NSct5VhHgDHyh24498fzr27Q7qaWFI4oyuOMtWMpNbCu1qj4t8YfBHWfhZoMI8VWllfm/3iG/0yVnMTqMlDuC4+XJyfSvtHwqNItvhdoR0SRZNKXTofsqsVOU2DG7rz6++ab8SPBUHjv4bXvh+9ijeRlE0DSFgscy/dbjknk/nXzb8PPiHrvg+5n+HXi4mG1t9xW6mJRLdmZVjgiUD7h5PsSam/Mi1eaGfHfWhepc2clsqduB+vH86+bAgL1758YniksLlUyXA5PvmvB0XuaGdtFaDlX5qtQj5h9abHGSo6Z+tW4I/mXGOvrWbZ1xR5/c2r79wGR6ioFtgThjg+9aryKqVmXMu4kDpXqHyw0xmDPNOtJf3rKUyDzn0qo0jHgsTUkA2jzGfAPvQBPdHaeMYPIx0qfTmhiG9pfmJxtHb0NQygyxD5OQMgjvUduD5nTFAF3VYfM/fxhAR1CEYwB7VkqMtitlGdXMeflb5tuOpHSqFzatAQ6gbCM8HO36/wBKBodFB8ucipTEAPvVSVnxjcalUOx70AWAsI4PNEiw7DgUzYEXk1CWycVLKR7x+y/Lpui+NNQ8QXnMvlrZQD0LfMx/RRXrfxy8N+Ktf8J3Gr2Fgl1awjcUifMmBySFxzj0FfOfwmvZLfULhVm2eU6S49QTtP5HbX254N1tdd8PHTJodxaPAkzjBxzWM9HdFo+A7ApFrVhLcxh0+0K7qwyCAwPNenXnj/WJdSksp2myxx3O7J4x61H8U/BUnh/4vPbrGqxXCtMqr0DZ+b+h/Gufg8aX1oJtLiCQ3UUvlrcFQXjHqD2zV3uNHUeL/BF1qXwth1PUdkWrCZjZwOQJvLxkhh1Ct2z3rwjBDlSCCOoPavXtN1+009nnu5TPcHjezbh9STXDeMNNjh1VdVs0H2S+zICo4V/4h/X8aRaOdAr1X4fNb6zoiadcShHhfy2JPROoP8x+FeVitLRtVuNI1AXVux54YeooNUj6jutCF7pSRW9wIba3j+VFHLAVY8MeENTtZW1e+tfKQri3U9Qp/i/GvO/CPj5LmW3WaTMQILox647V77p/j+01KJFmWMDAAHSs5NoVmjX8P6TNaRSlY9yyMrkAenvXq/h9y8IkWFVIGCnfFcFba9YRwxmJgoxzjvWxp3iBEPmREDscdqxlqJo7TU7+KGzbDNkjsO9fL3xu0KxupIvE2nLDJqtkxlCSAsrEdCR3x1Fe0614hgMDNNMo4/hOK8L8d6gTbXE0Nx5ykHvyPwpRRrSVmePav4n/ALW8MJZy3011cQxKss8gx5jnJYc8nHAz3ri415q+2030qusYSTIDSE7YsnlsDqar+S0ZyQ21uVYqRuHqM9qGejTjYsQqdq9fwz6irkKNvQ8/eHr6mq0K4Ven449RV+BR5i9Oo9PU1k2dEUeWoJC2wk/Q0s9r+73qcH09af56Cf5h+NFxMCuF6Yr1j5QymBBoCmpWGWzipYodxyaAGQO0cgDAsp425q8seZd4x7jGKWJYHbyzjPvUrSJE5SJgT780AWYzGqtuj3Ejgnt71GI1d9ku3a2QWIzj8PwqMTrtyRj6U03UYHBzQAsumiJi6kbOD1yRmoXaOJeKvPfeXGEklG5lwT6Dj8uMVnywrOhmhbknGPU4547UDRVllLHrUYJzmhkZWw4wamhh38YqSzq/h7d/ZvFPlMcLcxNF+PUfyr61+GPiCKxiD38m1eAcHpXx1pUclpqFvcxHDRyK2fxr6HstXt9Hi8q8AzkOPcGokrlI+ktb8PeGvG2jtL9gsZJtpxczxhnGR2J5H4V8HfFbwlqvgj4k3AuYf9FuTutpgcrKo4I+o9K9wtfilcRagsNtcsLQkAorc49K9y0+LwH8TvCken67oul6jatgiCSMboj0yG+8D7g1krw9Ckfn1ZhZJELTMYG5H9R9a9Q8P6foXiLQz4fvwVgkH7uRfvRMOjL7j0717L8Wf2ffhp4a+EOpar4Ltby11S0kWc+fevMsi5wyKrdDg5Hfivn3w9dxadJ5txKiKBnk4q1JSV0UtTA8afD3XPBd0pvVS60+VsQX9vzG/sf7rex/DNcsF44r2TUPHWnanYNo99tuLKUhZYz3HrnsR2PavNvEGgSaJqohjk+0Wko8y3uB0dPf0YdCKDWJnWN3PY3KzwsQR1HrXpnh/wAWkQrIszAnse1eaJGijLkZHap4bhopA0bMPrUs1SufQWn+OHeFVknIUe/Wuy0nxo3lOglyGHC18yWmqs/y7yG9M/yrq9E1edZQGn2DuxqGPlPcdT1kzwDdMQPXOK4zxBdad9nIjl8x8fM2Twfp3rmtW8Qq1l5UVyWI64NZGm3Es1yJX3Sei/XvUs1hAxdRicTNJggE8cYq7o9zbf2hbyXsK3Bi3Em6l/dhQvyrtwcgHnHfpiulu9HgudPZV2+aRwF/hNchAs2n6kMwRyOh4SVN6n8O9ZM64anQWmq3F4kun6pbxXUbLhXdP3kCjupHOB6VUnsmsrvYGEkZPySqOHFR20YKreLcPGIyoMowCrnJ+VepFdDbC1FuGe6tbkH5vJWNgAe5OcY/Cs2bx0Pn3JNPAZuKuLYMOWU/lUvkrEOUOfpXrnyZTS3PU8USuqLtWnzXIAIWqDyFjkmgAZzuzTC5PU00mm5oAu21wxHlsQVHIzUjw8B48c/w5/lVKAqJMucYqcXQBOVz+NAx6KWOKcI5IplYLnPy/nxVy1WC4X5SA/XHcVNPH5cfcjqGFAyq8kWRFJjC/wAOOuau2tnG+DE46DOOayo0Xzvxrd07akoyQAetSUaMFlIuDjPGeK3PGXimPV9PgjIlhvLcBcngMuORWM2oBcrHj61n6hILuPBChx904/Skxle01i9tpQyysRnoTXpHhr4j3GmhHjupInHo2DXk2WRzkYI4INTB/lyD9RSepaPo8/Fkar4eutK1O4M8dwvO9uRjpg14Fq7OupSqHPl7jtGe1ZwuJAcB2H40GQucsxP1qbWNIomicgj1rqbO5/tLSW0i6YYxmBz/AAP2/A9DXKqcEGtG0k2SqxJGDnIpM1Rnyh1nMcgwykgj0PenLzUl+Hk1eaUgfOd5K9DnvSRsqAAgmpZrEkWM/eBwRzWzYXW6Pafvj3rHVyTjj61Zik2yrIB0PPvUGqRupHLLIM5Oe3avQPDdjbxWqlyrSsOv92uL06SNgrhgR711VnfJGF8tdvrjvUMux18WkCK4V0CkEY49DWL4j8LrOfPhwkw5DLW9pN2rIpkcMO9b/kJcwEqBgdOKzZUW4s8PSGSO7aOWNUnXhgy5GP7wHr3q1BH5E0bSK5jblT03DPWu18ReG4pPnRfKkVsKw6qe34VyxikWOW3lgiS4Uhnd/vMB/c/rWUtDthJM8dmvEwcEd/T296pS3Bdj0xn29frVd3PP4/yHtTSx3fj/AOzfSvYPkiN3yxqMmkY/MfrTc0ABNFFFAAKdSDpS0DLNvIyTAocGr8t7uG1mIIrKBIOQcGlDeppMZpQ+TIc8Ant0NXVDBdynj8qyIC3mZBrW+YRqfX0pFDgzjrnimNNznNIXZR0GOw9KglxjK/jQUEn7193f1pillfmkVsGnMylevNSWiYIJOU6+lPS3YsBjkVXikO8YODWtbSBsblzSZaK0ihGA79at2cEs8qpHjnjJqRrUzygxx7j7V03h3RRJdATREZqWao53U9Mu9OmQ3a/JIOGXsf8APas6RChwcEHkEd69+TwVZ6/oj2joZCFG3aQCp7EV5H4p8Iar4Vvzb6hA7WrsfKuAvyn29j7VDNIu5z6NzVlDkVXXMb4IDAj8CKsIAMFTlT3/AKVDN4mhZ3DQS+qHqK6mwugwXLcH0rj4+TWpp9yYplVj8p6VDZqkelaVefMijOBXpOkXEbwpGcYPU5rx/TLuKNg3X+ldrp2r7to3BfT6VFxuNzs9UsE2echDKfXmuK1TS1uG82L93NH91wOQf8K6621AyQ+XMA2RyM5z9Kh1O0LIk0a5GD26jFRLUum3E+Ii5P8AET+NG9v7x/Om0V6x80FFFLjNACUUYNFACjpS0gpaBjqKB1pSKTGWbY/PitdBlAM1jWoPmV0MEJaEHvSKKzL8nIqIqASdtaBhO3mqNw4QYFBSKjkKTjrUROe9I7lmpyIzdqlloEJD5q/DKVPOcetVRGR2qRSVPtUs0Rr2l0olBGQfriuz0DVw8iqWC7egNeeD5cEHjtV21vJIZVZOxzSZokfQWh62I5Nu/G4fMB0PvXYS6Lc+JdGktJo7HUYpFz5ErAF1/wAR2IrwXw3rKmZWluGXPG3OcV6toWoKpjC3TJKDkNGeT9Khhax554t+E+oaZcSTaPBNJBnJtX5eP/dPRh7da89a3ns7l4Z4irDhkYYzX1n9le7jWeXWnCsMkOWYsR/sjIrltf8AB2jeI8xyLvuMcSquxwfXnrUM2hU7nz0o24KnKnvVuNSykjsOa6PX/AeqeH5ZMxmaIHqB1HuPWud2PDKOo9M9fxrNnVBp7Gxp9ydoVjyK6nT7p/MUKck8AZriYpCsgdQAfSt6yuFIDBhg1DN0j0vTNQUMiPnjoSfu11VsxeJg+CpGCP615nYXXm7MsBIOAc/e/wDr12elampRVkbI5APoahicT//Z" alt="وعجلت إليك رب لترضى - المعتكف الثالث سكاريا" class="brand-logo" />
+      <div>
+        <h1>منصة «وعجلت إليك رب لترضى»</h1>
+        <p>المعتكف الثالث سكاريا • برنامج «الداء والدواء» | حضوري 70% + أونلاين 30% (11 يناير – 20 رمضان)</p>
+      </div>
+    </div>
+    <div class="nav-tabs">
+      <button class="nav-btn active" onclick="switchPortal('admin', this)">
+        لوحة الإدارة <span id="adminBadge" class="badge">0</span>
+      </button>
+      <button class="nav-btn" onclick="switchPortal('sheikh', this)">
+        بوابة المشايخ <span id="sheikhBadge" class="badge">0</span>
+      </button>
+      <button class="nav-btn" onclick="switchPortal('student', this)">
+        بوابة الطلاب
+      </button>
+      <button id="themeToggleBtn" class="theme-btn" onclick="toggleTheme()">الثيم: أبيض ☀️</button>
+      <button class="reset-btn" onclick="resetDemo()">إعادة ضبط البيانات</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- ==================== ADMIN PORTAL ==================== -->
+  <section id="portal-admin" class="portal active">
+    <div class="sub-tabs">
+      <button class="sub-btn active" onclick="switchAdminTab('leaderboard', this)">لوحة الصدارة والإحصائيات</button>
+      <button class="sub-btn" onclick="switchAdminTab('stages', this)">إدارة المراحل والصلاحيات</button>
+      <button class="sub-btn" onclick="switchAdminTab('weights', this)">الأوزان والنسب المئوية</button>
+      <button class="sub-btn" onclick="switchAdminTab('notifications', this)">مركز الإشعارات والاعتمادات</button>
+      <button class="sub-btn" onclick="switchAdminTab('inspector', this)">فحص الأسئلة وتقييمات المشايخ</button>
+    </div>
+    <div id="admin-content"></div>
+  </section>
+
+  <!-- ==================== SHEIKH PORTAL ==================== -->
+  <section id="portal-sheikh" class="portal">
+    <div class="sub-tabs">
+      <button class="sub-btn active" onclick="switchSheikhTab('create', this)">إضافة محاضرة وأسئلة</button>
+      <button class="sub-btn" onclick="switchSheikhTab('blind', this)">التقييم الأعمى للإجابات النصية</button>
+    </div>
+    <div id="sheikh-content"></div>
+  </section>
+
+  <!-- ==================== STUDENT PORTAL ==================== -->
+  <section id="portal-student" class="portal">
+    <div class="card" style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px;">
+      <div>
+        <h2 style="margin:0;">مسار الطالب التتابعي</h2>
+        <span style="color:var(--muted); font-size:0.86rem;">اختر حساب الطالب لمعاينة تجربته ونسبه المئوية</span>
+      </div>
+      <div style="min-width:220px;">
+        <select id="studentSwitcher" onchange="currentStudentId = this.value; renderStudent();"></select>
+      </div>
+    </div>
+    <div id="student-content"></div>
+  </section>
+</main>
+
+<div id="toast" class="toast"></div>
+
+<script>
+const STORAGE_KEY = 'da_wa_dawa_platform_v5';
+
+const defaultState = {
+  sections: [
+    {
+      id: 1, title: 'القسم 1: التأسيس، الدعاء، وكسر الغفلة',
+      open: true, programWeight: 20, inPersonWeight: 70, onlineWeight: 30,
+      onlineLessons: [
+        { id: 'on-1-1', title: 'الدعاء سلاح المؤمن: لماذا ندعو ولا يُستجاب لنا؟ (14 يناير)' },
+        { id: 'on-1-2', title: 'الدعاء والقدر: كيف يردّ الدعاء البلاء؟ (19 يناير)' },
+        { id: 'on-1-3', title: 'ميزان القلب: الرجاء الصادق وجناحا الخوف والرجاء (26 يناير)' },
+        { id: 'on-1-4', title: 'مفاتيح التوبة الصادقة: ورشة كسر الغفلة عملياً (2 فبراير)' }
+      ]
+    },
+    {
+      id: 2, title: 'القسم 2: آثار الذنوب والعقوبات الصامتة',
+      open: true, programWeight: 20, inPersonWeight: 70, onlineWeight: 30,
+      onlineLessons: [
+        { id: 'on-2-1', title: 'حرمان العلم والرزق: العلاقة الخفية بين المعصية وضيق الحياة' },
+        { id: 'on-2-2', title: 'ذنوب الخلوات: السوس الذي يأكل الحسنات بصمت' }
+      ]
+    },
+    {
+      id: 3, title: 'القسم 3: مداخل القلب وحراسته',
+      open: false, programWeight: 20, inPersonWeight: 70, onlineWeight: 30,
+      onlineLessons: [
+        { id: 'on-3-1', title: 'إدارة الخواطر: كيف توقف المعصية قبل أن تولد؟' },
+        { id: 'on-3-2', title: 'غض البصر في زمن الشاشات' }
+      ]
+    },
+    {
+      id: 4, title: 'القسم 4: أمراض القلوب والتعلق والشهوات',
+      open: false, programWeight: 20, inPersonWeight: 70, onlineWeight: 30,
+      onlineLessons: [
+        { id: 'on-4-1', title: 'العشق والتعلق بغير الله: لماذا يُعذّب القلب بما يحب؟' },
+        { id: 'on-4-2', title: 'الكبر والعجب والرياء: أمراض الصالحين الخفية' }
+      ]
+    },
+    {
+      id: 5, title: 'القسم 5: الدواء الأعظم، المحبة، والختام',
+      open: false, programWeight: 20, inPersonWeight: 70, onlineWeight: 30,
+      onlineLessons: [
+        { id: 'on-5-1', title: 'التوبة النصوح: شروطها وعلامات قبولها' },
+        { id: 'on-5-2', title: 'القرآن كشفاء: كيف تتداوى بآيات الله في رمضان؟' }
+      ]
+    }
+  ],
+  lectures: [
+    {
+      id: 'lec-1', sectionId: 1, approved: true,
+      title: 'لكل داء دواء: لماذا نمرض روحياً ولا نشعر؟ (الافتتاحية - 11 يناير)',
+      sheikhName: 'د. عبد الله المنصور',
+      sheikhDegree: 'دكتوراه في العقيدة والتزكية - جامعة أم القرى',
+      sheikhField: 'التزكية وأمراض القلوب',
+      sheikhBio: 'أستاذ جامعي وباحث في تراث الإمام ابن القيم، له عدة سلاسل تربوية للشباب الجامعي.',
+      topicSummary: 'تشخيص ظاهرة قسوة القلب والغفلة عن وجود المرض الروحي، وكيف يبدأ الإنسان رحلة الشفاء.',
+      ibnQayyimIntent: 'أراد الإمام ابن القيم في مطلع كتابه أن يفتح باب الأمل لكل مبتلى، مؤكداً أن الله ما أنزل داءً إلا وأنزل له شفاء، وأن أول العلاج هو صدق اللجوء والدعاء.',
+      questions: [
+        {
+          id: 'q-1-1', type: 'mcq',
+          text: 'ما هو أخطر مرض روحي نبّه إليه ابن القيم في مقدمة الداء والدواء؟',
+          options: [
+            'الغفلة عن وجود المرض وعدم الشعور بألم الذنب',
+            'كثرة النسيان في المسائل الفقهية',
+            'الفتور المؤقت بعد العبادات الشاقة',
+            'عدم حفظ المتون العلمية كاملة'
+          ],
+          correctIndex: 0
+        },
+        {
+          id: 'q-1-2', type: 'essay',
+          text: 'اشرح بأسلوبك كيف يجتمع الدعاء مع حسن الظن بالله دون الوقوع في الغرور؟',
+          modelAnswer: 'حسن الظن الصادق يحمل صاحبه على العمل الصالح وترك المعصية مع رجاء الرحمة، أما الغرور فهو التمني مع الإصرار على الذنب.'
+        }
+      ]
+    },
+    {
+      id: 'lec-2', sectionId: 1, approved: false,
+      title: 'وهم المغفرة: الفرق الدقيق بين حسن الظن والغرور (23 يناير)',
+      sheikhName: 'الشيخ محمد العتيبي',
+      sheikhDegree: 'ماجستير في الفقه وأصوله',
+      sheikhField: 'التربية الإيمانية والوعظ',
+      sheikhBio: 'خطيب ومحاضر تربوي مهتم ببناء الوعي الإيماني لطلبة الجامعات.',
+      topicSummary: 'بيان التلبيس الشيطاني بآيات الرحمة والمغفرة مع الاستمرار في المعاصي.',
+      ibnQayyimIntent: 'أراد ابن القيم أن يكشف الخدعة النفسية التي تمنع التوبة، موضحاً أن الرجاء الحقيقي لا يكون إلا بعد بذل الأسباب.',
+      questions: [
+        {
+          id: 'q-2-1', type: 'mcq',
+          text: 'أي العبارات التالية تعبر بدقة عن الفرق بين الرجاء والتمني عند ابن القيم؟',
+          options: [
+            'الرجاء يقترن بالعمل الصالح، والتمني يقترن بالكسل والإصرار',
+            'كلاهما بمعنى واحد في لغة السلف',
+            'التمني أعلى درجة من الرجاء',
+            'الرجاء يغني عن الخوف من الله'
+          ],
+          correctIndex: 0
+        }
+      ]
+    }
+  ],
+  students: [
+    { id: 'st-1', name: 'أحمد العلي', onlineCompleted: ['on-1-1', 'on-1-2', 'on-1-3', 'on-2-1'] },
+    { id: 'st-2', name: 'سارة الحسن', onlineCompleted: ['on-1-1', 'on-1-2', 'on-1-3', 'on-1-4'] },
+    { id: 'st-3', name: 'عمر الخطيب', onlineCompleted: ['on-1-1', 'on-1-2'] },
+    { id: 'st-4', name: 'فاطمة الزهراء', onlineCompleted: ['on-1-1'] }
+  ],
+  submissions: [
+    { id: 'sub-1', studentId: 'st-1', lectureId: 'lec-1', questionId: 'q-1-1', type: 'mcq', answerIndex: 0, score: 100, sheikhGraded: true, adminApproved: true },
+    { id: 'sub-2', studentId: 'st-1', lectureId: 'lec-1', questionId: 'q-1-2', type: 'essay', answerText: 'حسن الظن يدفعني للاستقامة والتوبة والعمل، بينما الغرور يجعلني أؤجل التوبة وأعتمد على مجرد الأماني.', score: 92, sheikhGraded: true, adminApproved: true },
+    { id: 'sub-3', studentId: 'st-2', lectureId: 'lec-1', questionId: 'q-1-1', type: 'mcq', answerIndex: 0, score: 100, sheikhGraded: true, adminApproved: true },
+    { id: 'sub-4', studentId: 'st-2', lectureId: 'lec-1', questionId: 'q-1-2', type: 'essay', answerText: 'الدعاء يحتاج قلباً حاضراً وتركاً للموانع، وحسن الظن يعني أن أعمل بالأسباب وأرجو القبول من الله.', score: null, sheikhGraded: false, adminApproved: false },
+    { id: 'sub-5', studentId: 'st-3', lectureId: 'lec-1', questionId: 'q-1-1', type: 'mcq', answerIndex: 1, score: 0, sheikhGraded: true, adminApproved: true }
+  ]
+};
+
+let state = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null') || structuredClone(defaultState);
+let adminTab = 'leaderboard';
+let sheikhTab = 'create';
+let currentStudentId = state.students[0].id;
+let selectedStudentSectionId = 1;
+let draftQuestions = [
+  { type: 'mcq', text: '', options: ['', '', '', ''], correctIndex: 0, modelAnswer: '' }
+];
+
+function saveState() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  updateBadges();
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.style.display = 'block';
+  setTimeout(() => { t.style.display = 'none'; }, 2800);
+}
+
+function resetDemo() {
+  localStorage.removeItem(STORAGE_KEY);
+  state = structuredClone(defaultState);
+  currentStudentId = state.students[0].id;
+  saveState();
+  renderAll();
+  showToast('تمت إعادة ضبط البيانات التجريبية بنجاح');
+}
+
+function updateBadges() {
+  const pendingLectures = state.lectures.filter(l => !l.approved).length;
+  const pendingSubs = state.submissions.filter(s => s.sheikhGraded && !s.adminApproved).length;
+  const ungradedEssays = state.submissions.filter(s => s.type === 'essay' && !s.sheikhGraded).length;
+  document.getElementById('adminBadge').textContent = pendingLectures + pendingSubs;
+  document.getElementById('sheikhBadge').textContent = ungradedEssays;
+}
+
+// ==================== SCORING ENGINE ====================
+function computeStudentSectionMetrics(studentId, section) {
+  const approvedLectures = state.lectures.filter(l => l.sectionId === section.id && l.approved);
+  let inPersonPct = 0;
+  if (approvedLectures.length > 0) {
+    let lecSum = 0;
+    approvedLectures.forEach(lec => {
+      const qCount = lec.questions.length;
+      if (qCount === 0) return;
+      const qWeight = 100 / qCount;
+      let lecScore = 0;
+      lec.questions.forEach(q => {
+        const sub = state.submissions.find(s => s.studentId === studentId && s.questionId === q.id);
+        if (sub && sub.score !== null && sub.score !== undefined) {
+          lecScore += (sub.score / 100) * qWeight;
+        }
+      });
+      lecSum += lecScore;
+    });
+    inPersonPct = lecSum / approvedLectures.length;
+  }
+
+  const student = state.students.find(s => s.id === studentId);
+  const totalOnline = section.onlineLessons.length;
+  let onlinePct = 0;
+  if (totalOnline > 0 && student) {
+    const done = section.onlineLessons.filter(l => student.onlineCompleted.includes(l.id)).length;
+    onlinePct = (done / totalOnline) * 100;
+  }
+
+  const sectionTotalPct = (inPersonPct * (section.inPersonWeight / 100)) + (onlinePct * (section.onlineWeight / 100));
+  return {
+    inPersonPct: Number(inPersonPct.toFixed(1)),
+    onlinePct: Number(onlinePct.toFixed(1)),
+    sectionTotalPct: Number(sectionTotalPct.toFixed(1))
+  };
+}
+
+function computeStudentOverall(studentId) {
+  let total = 0;
+  const breakdown = state.sections.map(sec => {
+    const m = computeStudentSectionMetrics(studentId, sec);
+    total += m.sectionTotalPct * (sec.programWeight / 100);
+    return { sectionId: sec.id, title: sec.title, programWeight: sec.programWeight, ...m };
+  });
+  return { overallPct: Number(total.toFixed(1)), breakdown };
+}
+
+function getRankedStudents() {
+  return state.students.map(st => ({
+    ...st,
+    ...computeStudentOverall(st.id)
+  })).sort((a, b) => b.overallPct - a.overallPct);
+}
+
+// ==================== NAVIGATION ====================
+function switchPortal(name, btn) {
+  document.querySelectorAll('.portal').forEach(p => p.classList.remove('active'));
+  document.getElementById('portal-' + name).classList.add('active');
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  renderAll();
+}
+
+function switchAdminTab(tab, btn) {
+  adminTab = tab;
+  document.querySelectorAll('#portal-admin .sub-btn').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  renderAdmin();
+}
+
+function switchSheikhTab(tab, btn) {
+  sheikhTab = tab;
+  document.querySelectorAll('#portal-sheikh .sub-btn').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  renderSheikh();
+}
+
+// ==================== RENDER ADMIN ====================
+function renderAdmin() {
+  const el = document.getElementById('admin-content');
+  if (adminTab === 'leaderboard') {
+    const ranked = getRankedStudents();
+    const medals = ['المركز الأول 🥇', 'المركز الثاني 🥈', 'المركز الثالث 🥉'];
+    el.innerHTML = `
+      <div class="grid-3" style="margin-bottom:18px;">
+        <div class="stat-box"><div class="val">${state.students.length}</div><div class="lbl">إجمالي الطلاب المسجلين</div></div>
+        <div class="stat-box"><div class="val">${state.lectures.filter(l=>l.approved).length}</div><div class="lbl">المحاضرات الحضورية المعتمدة</div></div>
+        <div class="stat-box"><div class="val">${state.sections.filter(s=>s.open).length} / ${state.sections.length}</div><div class="lbl">المراحل المفتوحة حالياً</div></div>
+      </div>
+      <div class="card">
+        <h2>لوحة الصدارة (الأوائل في البرنامج العام)</h2>
+        <div class="podium">
+          ${ranked.slice(0,3).map((st, idx) => `
+            <div class="podium-card rank-${idx+1}">
+              <div style="font-weight:800; color:var(--gold);">${medals[idx]}</div>
+              <h3 style="margin:6px 0;">${st.name}</h3>
+              <div style="font-size:1.6rem; font-weight:800; color:var(--primary);">${st.overallPct}%</div>
+              <div style="font-size:0.8rem; color:var(--muted);">القسم 1: ${st.breakdown[0].sectionTotalPct}% (حضوري ${st.breakdown[0].inPersonPct}% | أونلاين ${st.breakdown[0].onlinePct}%)</div>
+            </div>
+          `).join('')}
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>الترتيب</th><th>اسم الطالب</th><th>القسم 1</th><th>القسم 2</th><th>النسبة العامة في البرنامج</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${ranked.map((st, i) => `
+              <tr>
+                <td><strong>#${i+1}</strong></td>
+                <td>${st.name}</td>
+                <td>${st.breakdown[0].sectionTotalPct}% <small style="color:var(--muted)">(ح:${st.breakdown[0].inPersonPct}% / أ:${st.breakdown[0].onlinePct}%)</small></td>
+                <td>${st.breakdown[1].sectionTotalPct}% <small style="color:var(--muted)">(ح:${st.breakdown[1].inPersonPct}% / أ:${st.breakdown[1].onlinePct}%)</small></td>
+                <td><strong style="color:var(--primary);">${st.overallPct}%</strong></td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+  } else if (adminTab === 'stages') {
+    el.innerHTML = `
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+          <h2 style="margin:0;">إدارة المراحل وصلاحيات الفتح</h2>
+          <button class="btn btn-gold" onclick="openNextStage()">فتح المرحلة التالية تلقائياً 🔓</button>
+        </div>
+        <table>
+          <thead><tr><th>القسم</th><th>الحالة</th><th>وزن القسم</th><th>التحكم</th></tr></thead>
+          <tbody>
+            ${state.sections.map(sec => `
+              <tr>
+                <td><strong>${sec.title}</strong></td>
+                <td><span class="pill ${sec.open ? 'pill-open' : 'pill-locked'}">${sec.open ? 'مفتوح للطلاب' : 'مغلق'}</span></td>
+                <td>${sec.programWeight}%</td>
+                <td>
+                  <button class="btn btn-sm ${sec.open ? 'btn-outline' : ''}" onclick="toggleStage(${sec.id})">
+                    ${sec.open ? 'إغلاق المرحلة' : 'فتح المرحلة'}
+                  </button>
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+  } else if (adminTab === 'weights') {
+    const sumWeights = state.sections.reduce((acc, s) => acc + Number(s.programWeight), 0);
+    el.innerHTML = `
+      <div class="card">
+        <h2>إعدادات الأوزان والنسب المئوية للبرنامج</h2>
+        <p style="color:var(--muted); font-size:0.88rem;">
+          تحكم بنسبة كل قسم من البرنامج العام (المجموع الحالي: <strong style="color:${sumWeights===100?'var(--primary)':'var(--danger)'}">${sumWeights}%</strong>)، وبنسبة الحضوري مقابل الأونلاين داخل كل قسم. تتحدث درجات الطلاب لحظياً.
+        </p>
+        <table>
+          <thead>
+            <tr><th>القسم</th><th>نسبة القسم من البرنامج (%)</th><th>وزن الحضوري (%)</th><th>وزن الأونلاين (%)</th><th>توزيع درجات الأسئلة</th></tr>
+          </thead>
+          <tbody>
+            ${state.sections.map(sec => {
+              const lecs = state.lectures.filter(l => l.sectionId === sec.id && l.approved);
+              const qInfo = lecs.length ? lecs.map(l => `${l.questions.length} أسئلة (${(100/Math.max(1,l.questions.length)).toFixed(1)}% للسؤال)`).join(' • ') : 'لا توجد محاضرات معتمدة بعد';
+              return `
+                <tr>
+                  <td><strong>${sec.title}</strong></td>
+                  <td><input type="number" min="0" max="100" value="${sec.programWeight}" onchange="updateWeight(${sec.id}, 'programWeight', this.value)" style="width:90px;"></td>
+                  <td><input type="number" min="0" max="100" value="${sec.inPersonWeight}" onchange="updateWeight(${sec.id}, 'inPersonWeight', this.value)" style="width:90px;"></td>
+                  <td><input type="number" min="0" max="100" value="${sec.onlineWeight}" onchange="updateWeight(${sec.id}, 'onlineWeight', this.value)" style="width:90px;"></td>
+                  <td style="font-size:0.82rem; color:var(--muted);">${qInfo}</td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+  } else if (adminTab === 'notifications') {
+    const pendingLecs = state.lectures.filter(l => !l.approved);
+    const pendingSubs = state.submissions.filter(s => s.sheikhGraded && !s.adminApproved);
+    el.innerHTML = `
+      <div class="card">
+        <h2>إشعارات محاضرات وأسئلة المشايخ بانتظار الاعتماد (${pendingLecs.length})</h2>
+        ${pendingLecs.length === 0 ? '<p style="color:var(--muted);">لا توجد محاضرات جديدة بانتظار الاعتماد.</p>' : pendingLecs.map(l => `
+          <div class="q-block">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+              <strong>${l.title}</strong>
+              <span class="pill pill-pending">بانتظار موافقة الإدارة</span>
+            </div>
+            <div class="sheikh-bio-box" style="margin-top:10px;">
+              <strong>الشيخ:</strong> ${l.sheikhName} | <strong>الاختصاص:</strong> ${l.sheikhDegree} | <strong>المجال:</strong> ${l.sheikhField}<br>
+              <small>${l.sheikhBio}</small>
+            </div>
+            <div class="ibn-qayyim-box">
+              <strong>ماذا أراد الإمام ابن القيم:</strong> ${l.ibnQayyimIntent}
+            </div>
+            <p><strong>عدد الأسئلة المرفقة:</strong> ${l.questions.length} (وزن كل سؤال: ${(100/Math.max(1,l.questions.length)).toFixed(1)}%)</p>
+            <button class="btn" onclick="approveLecture('${l.id}')">اعتماد المحاضرة ونشرها للطلاب ✅</button>
+          </div>
+        `).join('')}
+      </div>
+      <div class="card">
+        <h2>إشعارات إجابات الطلاب المقيّمة بانتظار الاعتماد (${pendingSubs.length})</h2>
+        ${pendingSubs.length === 0 ? '<p style="color:var(--muted);">جميع الإجابات المقيّمة معتمدة.</p>' : pendingSubs.map(sub => {
+          const st = state.students.find(x => x.id === sub.studentId);
+          const lec = state.lectures.find(x => x.id === sub.lectureId);
+          const q = lec?.questions.find(x => x.id === sub.questionId);
+          return `
+            <div class="q-block">
+              <div><strong>الطالب:</strong> ${st?.name} | <strong>الدرجة الممنوحة:</strong> ${sub.score}%</div>
+              <div style="font-size:0.86rem; color:var(--muted); margin:4px 0;">السؤال: ${q?.text}</div>
+              <button class="btn btn-sm" onclick="approveSubmission('${sub.id}')">اعتماد الدرجة رسمياً ✅</button>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+  } else if (adminTab === 'inspector') {
+    el.innerHTML = `
+      <div class="card">
+        <h2>فحص الأسئلة، إجابات الطلاب، وتقييمات المشايخ</h2>
+        ${state.lectures.map(lec => `
+          <div style="margin-bottom:20px;">
+            <h3>${lec.title} <span class="pill ${lec.approved?'pill-open':'pill-pending'}">${lec.approved?'معتمدة':'بانتظار الاعتماد'}</span></h3>
+            ${lec.questions.map((q, idx) => {
+              const qSubs = state.submissions.filter(s => s.questionId === q.id);
+              const qWeight = (100 / lec.questions.length).toFixed(1);
+              return `
+                <details class="q-block" ${idx===0?'open':''}>
+                  <summary style="cursor:pointer; font-weight:800;">
+                    س${idx+1} [${q.type==='mcq'?'اختيارات متعددة':'إجابة نصية'} - الوزن ${qWeight}%]: ${q.text} (${qSubs.length} إجابات)
+                  </summary>
+                  <div style="margin-top:10px;">
+                    ${q.type==='mcq' ? `<div style="font-size:0.84rem; color:var(--primary); margin-bottom:8px;">الإجابة المعتمدة: <strong>${q.options[q.correctIndex]}</strong></div>` : ''}
+                    ${qSubs.length === 0 ? '<p style="color:var(--muted);">لم يجب أي طالب بعد.</p>' : `
+                      <table>
+                        <thead><tr><th>الطالب</th><th>إجابة الطالب</th><th>تقييم الشيخ / التلقائي</th><th>الحالة</th></tr></thead>
+                        <tbody>
+                          ${qSubs.map(sub => {
+                            const st = state.students.find(x => x.id === sub.studentId);
+                            const ans = sub.type === 'mcq' ? (q.options[sub.answerIndex] || '-') : sub.answerText;
+                            return `
+                              <tr>
+                                <td><strong>${st?.name}</strong></td>
+                                <td>${ans}</td>
+                                <td><strong>${sub.score !== null ? sub.score + '%' : 'بانتظار تقييم الشيخ'}</strong></td>
+                                <td><span class="pill ${sub.adminApproved?'pill-open':'pill-pending'}">${sub.adminApproved?'معتمدة':'قيد المراجعة'}</span></td>
+                              </tr>
+                            `;
+                          }).join('')}
+                        </tbody>
+                      </table>
+                    `}
+                  </div>
+                </details>
+              `;
+            }).join('')}
+          </div>
+        `).join('')}
+      </div>
+    `;
+  }
+}
+
+function toggleStage(id) {
+  const sec = state.sections.find(s => s.id === id);
+  sec.open = !sec.open;
+  saveState(); renderAdmin();
+  showToast(`تم ${sec.open ? 'فتح' : 'إغلاق'} ${sec.title}`);
+}
+
+function openNextStage() {
+  const next = state.sections.find(s => !s.open);
+  if (!next) { showToast('جميع المراحل مفتوحة بالفعل'); return; }
+  next.open = true;
+  saveState(); renderAdmin();
+  showToast(`تم فتح ${next.title} بنجاح`);
+}
+
+function updateWeight(secId, field, val) {
+  const sec = state.sections.find(s => s.id === secId);
+  const num = Math.max(0, Math.min(100, Number(val) || 0));
+  sec[field] = num;
+  if (field === 'inPersonWeight') sec.onlineWeight = 100 - num;
+  if (field === 'onlineWeight') sec.inPersonWeight = 100 - num;
+  saveState(); renderAdmin();
+  showToast('تم تحديث الأوزان وإعادة حساب نسب جميع الطلاب');
+}
+
+function approveLecture(id) {
+  const lec = state.lectures.find(l => l.id === id);
+  if (lec) lec.approved = true;
+  saveState(); renderAdmin();
+  showToast('تم اعتماد المحاضرة وظهرت الآن في بوابة الطلاب');
+}
+
+function approveSubmission(id) {
+  const sub = state.submissions.find(s => s.id === id);
+  if (sub) sub.adminApproved = true;
+  saveState(); renderAdmin();
+  showToast('تم اعتماد درجة الطالب رسمياً');
+}
+
+// ==================== RENDER SHEIKH ====================
+function renderSheikh() {
+  const el = document.getElementById('sheikh-content');
+  if (sheikhTab === 'create') {
+    const qWeight = (100 / Math.max(1, draftQuestions.length)).toFixed(1);
+    el.innerHTML = `
+      <div class="card">
+        <h2>إضافة محاضرة حضورية وبطاقة الشيخ التعريفية</h2>
+        <div class="grid-2">
+          <div>
+            <label>اسم الشيخ</label>
+            <input id="shName" placeholder="مثال: د. خالد السالم">
+            <label>الاختصاص الجامعي الأكاديمي</label>
+            <input id="shDegree" placeholder="مثال: دكتوراه في الحديث والتزكية">
+            <label>المجال</label>
+            <input id="shField" placeholder="مثال: تزكية النفوس وأمراض القلوب">
+            <label>نبذة تعريفية عن الشيخ</label>
+            <textarea id="shBio" rows="2" placeholder="نبذة مختصرة تظهر للطلاب قبل المحاضرة..."></textarea>
+          </div>
+          <div>
+            <label>اختر القسم</label>
+            <select id="shSection">
+              ${state.sections.map(s => `<option value="${s.id}">${s.title}</option>`).join('')}
+            </select>
+            <label>عنوان المحاضرة الحضورية</label>
+            <input id="shTitle" placeholder="مثال: آفة التسويف وطول الأمل (30 يناير)">
+            <label>شرح بسيط عن الموضوع الذي سيتم مناقشته</label>
+            <textarea id="shSummary" rows="2" placeholder="أبرز محاور المحاضرة..."></textarea>
+            <label>ماذا أراد الإمام ابن القيم في كتاب الداء والدواء؟</label>
+            <textarea id="shIntent" rows="2" placeholder="المقصد التربوي والروحاني للإمام ابن القيم في هذا الفصل..."></textarea>
+          </div>
+        </div>
+
+        <hr style="margin:20px 0; border:none; border-top:1px solid var(--border);">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+          <h3 style="margin:0;">أسئلة المحاضرة (الوزن التلقائي لكل سؤال: ${qWeight}%)</h3>
+          <button class="btn btn-outline btn-sm" onclick="addDraftQuestion()">+ إضافة سؤال آخر</button>
+        </div>
+
+        <div id="draft-questions-container">
+          ${draftQuestions.map((q, idx) => `
+            <div class="q-block">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <strong>السؤال رقم ${idx+1} (${qWeight}%)</strong>
+                ${draftQuestions.length > 1 ? `<button class="btn btn-danger btn-sm" onclick="removeDraftQuestion(${idx})">حذف</button>` : ''}
+              </div>
+              <label>نوع السؤال</label>
+              <select onchange="draftQuestions[${idx}].type = this.value; renderSheikh();">
+                <option value="mcq" ${q.type==='mcq'?'selected':''}>اختيارات متعددة (تصحيح تلقائي - الإجابة المعتمدة من ضمن الخيارات)</option>
+                <option value="essay" ${q.type==='essay'?'selected':''}>إجابة نصية (تقييم أعمى بنسبة مئوية من 100%)</option>
+              </select>
+              <label>نص السؤال</label>
+              <input value="${q.text}" oninput="draftQuestions[${idx}].text = this.value" placeholder="اكتب السؤال هنا...">
+              ${q.type === 'mcq' ? `
+                <div style="margin-top:8px; font-size:0.82rem; color:var(--primary); font-weight:700;">
+                  أدخل الخيارات الأربعة وحدد الدائرة بجانب الإجابة المعتمدة (تظهر تلقائياً ضمن الخيارات للطالب):
+                </div>
+                ${q.options.map((opt, oIdx) => `
+                  <div class="choice-row">
+                    <input type="radio" name="correct_${idx}" ${q.correctIndex===oIdx?'checked':''} onchange="draftQuestions[${idx}].correctIndex = ${oIdx}; renderSheikh();">
+                    <input value="${opt}" oninput="draftQuestions[${idx}].options[${oIdx}] = this.value" placeholder="الخيار ${oIdx+1}">
+                  </div>
+                `).join('')}
+                <div style="margin-top:8px; font-size:0.84rem; background:var(--primary-soft); padding:8px; border-radius:8px;">
+                  الإجابة المعتمدة المختارة: <strong>${q.options[q.correctIndex] || '(يرجى كتابة نص الخيار المحدد)'}</strong>
+                </div>
+              ` : `
+                <label>الإجابة النموذجية الاسترشادية (اختياري)</label>
+                <textarea rows="2" oninput="draftQuestions[${idx}].modelAnswer = this.value" placeholder="نقاط مرجعية لتصحيح الإجابات النصية...">${q.modelAnswer}</textarea>
+              `}
+            </div>
+          `).join('')}
+        </div>
+
+        <div style="margin-top:16px;">
+          <button class="btn" onclick="submitSheikhLecture()">إرسال المحاضرة والأسئلة للاعتماد الإداري 🚀</button>
+        </div>
+      </div>
+    `;
+  } else {
+    const essays = state.submissions.filter(s => s.type === 'essay');
+    el.innerHTML = `
+      <div class="card">
+        <h2>التقييم الأعمى للإجابات النصية (بدون أسماء الطلاب)</h2>
+        <p style="color:var(--muted); font-size:0.88rem;">
+          تظهر هنا إجابات الطلاب النصية مجهولة الهوية تماماً لضمان الحيادية؛ قيّم كل إجابة بنسبة مئوية من 0% إلى 100%.
+        </p>
+        ${essays.length === 0 ? '<p>لا توجد إجابات نصية حالياً.</p>' : essays.map((sub, i) => {
+          const lec = state.lectures.find(l => l.id === sub.lectureId);
+          const q = lec?.questions.find(x => x.id === sub.questionId);
+          return `
+            <div class="q-block">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <span class="pill pill-info">إجابة مجهولة #${101 + i}</span>
+                <span class="pill ${sub.sheikhGraded?'pill-open':'pill-pending'}">${sub.sheikhGraded ? 'تم التقييم: ' + sub.score + '%' : 'بانتظار تقييم الشيخ'}</span>
+              </div>
+              <div style="font-weight:700; margin-top:8px;">السؤال: ${q?.text || ''}</div>
+              <div style="background:var(--bg); border:1px solid var(--border); padding:10px; border-radius:8px; margin:8px 0;">
+                ${sub.answerText}
+              </div>
+              <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                <label style="margin:0;">التقييم المئوي (0 – 100%):</label>
+                <input type="number" min="0" max="100" id="grade_${sub.id}" value="${sub.score ?? ''}" style="width:110px; margin:0;">
+                <button class="btn btn-sm" onclick="saveBlindGrade('${sub.id}')">حفظ التقييم وإرسال للإدارة</button>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+  }
+}
+
+function addDraftQuestion() {
+  draftQuestions.push({ type: 'mcq', text: '', options: ['', '', '', ''], correctIndex: 0, modelAnswer: '' });
+  renderSheikh();
+}
+function removeDraftQuestion(idx) {
+  draftQuestions.splice(idx, 1);
+  renderSheikh();
+}
+function submitSheikhLecture() {
+  const title = document.getElementById('shTitle').value.trim();
+  const sheikhName = document.getElementById('shName').value.trim();
+  if (!title || !sheikhName) { showToast('يرجى إدخال اسم الشيخ وعنوان المحاضرة'); return; }
+  for (const q of draftQuestions) {
+    if (!q.text.trim()) { showToast('يرجى كتابة نص جميع الأسئلة'); return; }
+    if (q.type === 'mcq' && !q.options[q.correctIndex].trim()) {
+      showToast('يجب أن تحتوي الإجابة المعتمدة على نص ضمن الخيارات'); return;
+    }
+  }
+  const newLecId = 'lec-' + Date.now();
+  state.lectures.push({
+    id: newLecId,
+    sectionId: Number(document.getElementById('shSection').value),
+    approved: false,
+    title,
+    sheikhName,
+    sheikhDegree: document.getElementById('shDegree').value.trim() || 'باحث شرعي',
+    sheikhField: document.getElementById('shField').value.trim() || 'التزكية',
+    sheikhBio: document.getElementById('shBio').value.trim() || 'محاضر في برنامج الداء والدواء.',
+    topicSummary: document.getElementById('shSummary').value.trim() || '',
+    ibnQayyimIntent: document.getElementById('shIntent').value.trim() || 'بيان أثر التزكية في شفاء القلب.',
+    questions: draftQuestions.map((q, i) => ({
+      id: newLecId + '-q-' + (i+1),
+      type: q.type,
+      text: q.text.trim(),
+      options: q.type === 'mcq' ? q.options.map(o => o.trim()) : undefined,
+      correctIndex: q.type === 'mcq' ? q.correctIndex : undefined,
+      modelAnswer: q.type === 'essay' ? q.modelAnswer.trim() : undefined
+    }))
+  });
+  draftQuestions = [{ type: 'mcq', text: '', options: ['', '', '', ''], correctIndex: 0, modelAnswer: '' }];
+  saveState(); renderSheikh();
+  showToast('تم إرسال المحاضرة والأسئلة إلى إشعارات الإدارة للاعتماد');
+}
+
+function saveBlindGrade(subId) {
+  const val = Number(document.getElementById('grade_' + subId).value);
+  if (isNaN(val) || val < 0 || val > 100) { showToast('أدخل نسبة صحيحة بين 0 و 100'); return; }
+  const sub = state.submissions.find(s => s.id === subId);
+  sub.score = val;
+  sub.sheikhGraded = true;
+  sub.adminApproved = false;
+  saveState(); renderSheikh();
+  showToast('تم حفظ التقييم الأعمى وإشعار الإدارة');
+}
+
+// ==================== RENDER STUDENT ====================
+function renderStudent() {
+  const switcher = document.getElementById('studentSwitcher');
+  switcher.innerHTML = state.students.map(s => `<option value="${s.id}" ${s.id===currentStudentId?'selected':''}>${s.name}</option>`).join('');
+
+  const student = state.students.find(s => s.id === currentStudentId);
+  const metrics = computeStudentOverall(currentStudentId);
+  const currentSec = state.sections.find(s => s.id === selectedStudentSectionId) || state.sections[0];
+  const secMetric = metrics.breakdown.find(b => b.sectionId === currentSec.id);
+  const approvedLectures = state.lectures.filter(l => l.sectionId === currentSec.id && l.approved);
+
+  const el = document.getElementById('student-content');
+  el.innerHTML = `
+    <div class="grid-3" style="margin-bottom:18px;">
+      <div class="stat-box">
+        <div class="val">${metrics.overallPct}%</div>
+        <div class="lbl">نسبتك الإجمالية في البرنامج</div>
+      </div>
+      <div class="stat-box">
+        <div class="val">${secMetric.inPersonPct}%</div>
+        <div class="lbl">الحضوري في هذا القسم (وزن ${currentSec.inPersonWeight}%)</div>
+      </div>
+      <div class="stat-box">
+        <div class="val">${secMetric.onlinePct}%</div>
+        <div class="lbl">الأونلاين في هذا القسم (وزن ${currentSec.onlineWeight}%)</div>
+      </div>
+    </div>
+
+    <div class="roadmap">
+      ${state.sections.map(sec => {
+        const b = metrics.breakdown.find(x => x.sectionId === sec.id);
+        return `
+          <div class="stage-node ${sec.open?'open':'locked'} ${sec.id===currentSec.id?'selected':''}"
+               onclick="${sec.open ? `selectedStudentSectionId=${sec.id}; renderStudent();` : `showToast('هذه المرحلة مغلقة حالياً من قِبل الإدارة')`}">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <span class="pill ${sec.open?'pill-open':'pill-locked'}">${sec.open?'مفتوح':'مغلق 🔒'}</span>
+              <small style="font-weight:800; color:var(--primary);">${sec.programWeight}%</small>
+            </div>
+            <div style="font-weight:800; margin-top:6px; font-size:0.88rem;">${sec.title}</div>
+            <div class="progress-bar"><div class="progress-fill" style="width:${b.sectionTotalPct}%"></div></div>
+            <div style="font-size:0.78rem; color:var(--muted); margin-top:4px;">إنجاز القسم: ${b.sectionTotalPct}%</div>
+          </div>
+        `;
+      }).join('')}
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h2>المجال الحضوري مع المشايخ (${currentSec.inPersonWeight}%)</h2>
+        ${approvedLectures.length === 0 ? '<p style="color:var(--muted);">لم تُعتمد محاضرات حضورية في هذا القسم بعد.</p>' : approvedLectures.map(lec => `
+          <div class="q-block" style="background:var(--card-elevated);">
+            <h3 style="margin-bottom:8px;">${lec.title}</h3>
+            <div class="sheikh-bio-box">
+              <strong>الشيخ:</strong> ${lec.sheikhName}<br>
+              <strong>الاختصاص الأكاديمي:</strong> ${lec.sheikhDegree} | <strong>المجال:</strong> ${lec.sheikhField}<br>
+              <small>${lec.sheikhBio}</small>
+            </div>
+            <div class="ibn-qayyim-box">
+              <strong>ماذا أراد الإمام ابن القيم في كتاب الداء والدواء؟</strong><br>
+              <span>${lec.ibnQayyimIntent}</span>
+            </div>
+            ${lec.questions.map((q, qi) => {
+              const sub = state.submissions.find(s => s.studentId === currentStudentId && s.questionId === q.id);
+              const qW = (100 / lec.questions.length).toFixed(1);
+              return `
+                <div class="q-block">
+                  <div style="font-weight:800;">س${qi+1} (${qW}%): ${q.text}</div>
+                  ${sub ? `
+                    <div style="margin-top:8px; padding:8px; background:var(--primary-soft); border-radius:8px; font-size:0.86rem;">
+                      تم إرسال إجابتك ✅ — الدرجة: <strong>${sub.score !== null ? sub.score + '%' : 'بانتظار التقييم الأعمى من الشيخ'}</strong>
+                    </div>
+                  ` : q.type === 'mcq' ? `
+                    <div style="margin-top:8px;">
+                      ${q.options.map((opt, oi) => `
+                        <label style="font-weight:600; display:flex; align-items:center; gap:8px; cursor:pointer;">
+                          <input type="radio" name="ans_${q.id}" value="${oi}" style="width:auto; margin:0;"> ${opt}
+                        </label>
+                      `).join('')}
+                      <button class="btn btn-sm" style="margin-top:10px;" onclick="submitMcq('${lec.id}','${q.id}',${q.correctIndex})">إرسال الإجابة</button>
+                    </div>
+                  ` : `
+                    <textarea id="txt_${q.id}" rows="3" placeholder="اكتب إجابتك النصية هنا (تُعرض للشيخ بدون اسمك)..."></textarea>
+                    <button class="btn btn-sm" style="margin-top:8px;" onclick="submitEssay('${lec.id}','${q.id}')">إرسال الإجابة النصية</button>
+                  `}
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `).join('')}
+      </div>
+
+      <div class="card">
+        <h2>المجال الأونلاين (${currentSec.onlineWeight}%)</h2>
+        <p style="color:var(--muted); font-size:0.85rem;">حدّد الدروس الأونلاين المكتملة لتحديث نسبتك المئوية فوراً:</p>
+        ${currentSec.onlineLessons.map(ol => {
+          const done = student.onlineCompleted.includes(ol.id);
+          return `
+            <div class="q-block" style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
+              <div><strong>${ol.title}</strong></div>
+              <button class="btn btn-sm ${done ? 'btn-gold' : 'btn-outline'}" onclick="toggleOnlineLesson('${ol.id}')">
+                ${done ? 'مكتمل ✅' : 'تحديد كمكتمل'}
+              </button>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </div>
+  `;
+}
+
+function submitMcq(lectureId, questionId, correctIndex) {
+  const checked = document.querySelector(`input[name="ans_${questionId}"]:checked`);
+  if (!checked) { showToast('يرجى اختيار إجابة أولاً'); return; }
+  const ansIdx = Number(checked.value);
+  const score = ansIdx === correctIndex ? 100 : 0;
+  state.submissions.push({
+    id: 'sub-' + Date.now(), studentId: currentStudentId, lectureId, questionId,
+    type: 'mcq', answerIndex: ansIdx, score, sheikhGraded: true, adminApproved: true
+  });
+  saveState(); renderStudent();
+  showToast(score === 100 ? 'إجابة صحيحة! حصلت على 100% للسؤال' : 'تم تسجيل إجابتك');
+}
+
+function submitEssay(lectureId, questionId) {
+  const txt = document.getElementById('txt_' + questionId).value.trim();
+  if (!txt) { showToast('يرجى كتابة إجابتك النصية أولاً'); return; }
+  state.submissions.push({
+    id: 'sub-' + Date.now(), studentId: currentStudentId, lectureId, questionId,
+    type: 'essay', answerText: txt, score: null, sheikhGraded: false, adminApproved: false
+  });
+  saveState(); renderStudent();
+  showToast('تم إرسال إجابتك النصية للتقييم الأعمى في بوابة المشايخ');
+}
+
+function toggleOnlineLesson(lessonId) {
+  const st = state.students.find(s => s.id === currentStudentId);
+  const idx = st.onlineCompleted.indexOf(lessonId);
+  if (idx >= 0) st.onlineCompleted.splice(idx, 1);
+  else st.onlineCompleted.push(lessonId);
+  saveState(); renderStudent();
+  showToast('تم تحديث نسبة الإنجاز الأونلاين');
+}
+
+function renderAll() {
+  updateBadges();
+  renderAdmin();
+  renderSheikh();
+  renderStudent();
+}
+
+const THEME_KEY = 'da_wa_dawa_theme';
+function applyTheme(theme) {
+  const isLight = theme === 'light';
+  document.body.classList.toggle('theme-light', isLight);
+  const btn = document.getElementById('themeToggleBtn');
+  if (btn) btn.textContent = isLight ? 'الثيم: داكن 🌙' : 'الثيم: أبيض ☀️';
+}
+function toggleTheme() {
+  const next = document.body.classList.contains('theme-light') ? 'dark' : 'light';
+  localStorage.setItem(THEME_KEY, next);
+  applyTheme(next);
+  showToast(next === 'light' ? 'تم التبديل إلى الثيم الأبيض' : 'تم التبديل إلى الثيم الداكن');
+}
+
+applyTheme(localStorage.getItem(THEME_KEY) || 'dark');
+renderAll();
+</script>
+</body>
+</html>
