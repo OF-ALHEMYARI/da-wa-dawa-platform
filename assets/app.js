@@ -4,7 +4,7 @@ import { buildLecture, gradesCsv, html, lectureToForm, newLecture, newQuestion, 
 import { $, app, can, getPath, isOwner, isStaff, saveAs, setPath, siteUrl, texts, toast, today, ui } from './ui.js';
 import { DEFAULT_LOGO } from './defaults.js';
 import { landingView, registerView, studentView } from './views-public.js';
-import { answerKeys, frontDraft, LIVE, myTabs, PERMS, requestAlert, requestList } from './views-staff.js';
+import { answerKeys, frontDraft, LIVE, myGroups, myTabs, navView, PERMS, requestAlert, requestList, subnavView } from './views-staff.js';
 import { mountBook, mountTilt, turn } from './book.js';
 
 const THEME_KEY = 'da_wa_dawa_theme';
@@ -17,14 +17,14 @@ function currentView() {
   if (app.error) return html`<section class="card narrow center"><h2>تعذر الاتصال</h2><p>${app.error}</p><div class="actions"><button type="button" class="btn" data-action="reload">إعادة المحاولة</button></div></section>`;
   if (!app.session) return landingView();
   if (isStaff()) {
-    const tab = myTabs().find(t => t.id === ui.tab);
-    if (tab) return tabNeeds(tab).every(n => app.data[n]) ? tab.view() : html`<p class="center muted">جارٍ التحميل…</p>`;
-    return studentView(!app.session.student);
+    const tab = currentTab();
+    return tabNeeds(tab).every(n => app.data[n]) ? tab.view() : html`<p class="center muted">جارٍ التحميل…</p>`;
   }
   return app.session.student ? studentView(false) : registerView();
 }
 const load = name => (name === 'requests' ? api.loadRequests(isOwner() ? '' : app.session.email) : api.loaders[name]());
-const tabNeeds = tab => [...tab.needs, ...(app.session.role.owner ? tab.ownerNeeds || [] : [])];
+const tabNeeds = tab => tab.needs?.() || [];
+const currentTab = () => myTabs().find(t => t.id === ui.tab) || myTabs()[0];
 
 function render() {
   const view = $('view');
@@ -50,9 +50,11 @@ function renderNav() {
   const waiting = s && isOwner() ? app.data.requests?.length || 0 : 0;
   $('alerts').innerHTML = s && app.ready ? String(html`${requestAlert()}`) : '';
   document.title = `${waiting ? `(${waiting}) ` : ''}${pageTitle}`;
-  const tabs = s && isStaff() && app.ready ? [...myTabs(), { id: 'student', label: s.student ? 'صفحتي' : 'معاينة الطالب' }] : [];
-  nav.hidden = tabs.length === 0;
-  nav.innerHTML = String(html`${tabs.map(t => html`<button type="button" class="nav-btn ${t.id === ui.tab ? 'active' : ''}" data-action="tab" data-id="${t.id}" ${t.id === ui.tab && html`aria-current="page"`}>${t.label}${t.id === 'people' && waiting > 0 && html` <span class="badge" aria-label="طلبات تنتظر موافقتك">${waiting}</span>`}</button>`)}`);
+  const staff = Boolean(s && isStaff() && app.ready);
+  document.body.classList.toggle('has-nav', staff);
+  nav.hidden = !staff;
+  nav.innerHTML = staff ? String(html`${navView()}`) : '';
+  $('subnav').innerHTML = staff ? String(html`${subnavView()}`) : '';
 }
 
 // اسم المنصة وشعارها فوق كل الصفحات. تُحفظ نسخة محلية كي لا يظهر القديم لحظة الفتح
@@ -80,9 +82,10 @@ async function loadAdImages(root) {
 // ==================== الجلسة ====================
 async function openTab(id, force = false) {
   ui.tab = id;
-  const tab = myTabs().find(t => t.id === id);
+  const tab = currentTab();
+  ui.tab = tab.id;
+  ui.last[tab.group] = tab.id;
   render();
-  if (!tab) return;
   const missing = tabNeeds(tab).filter(n => force || !app.data[n]);
   if (!missing.length) return;
   const loaded = await Promise.all(missing.map(load));
@@ -126,7 +129,7 @@ async function startSession(user) {
   }
   app.ready = true;
   render();
-  if (app.session && isStaff() && !app.error) await run(() => openTab(myTabs()[0]?.id || 'student'));
+  if (app.session && isStaff() && !app.error) await run(() => openTab(ui.tab));
   checkRequests();
 }
 const answersKey = () => `answers_${app.session.user.uid}`;
@@ -220,7 +223,8 @@ const actions = {
   book(step) { turn(Number(step)); },
   'sign-in': () => api.signIn(),
   'sign-out': () => api.signOut(),
-  tab: id => openTab(id),
+  tab(id) { scrollTo(0, 0); return openTab(id); },
+  group(id) { return actions.tab(ui.last[id] || myGroups().find(g => g.id === id).tabs[0].id); }, // يعود إلى آخر صفحة فتحها في القسم
   refresh: () => openTab(ui.tab, true),
 
   // ---------- الطالب ----------
@@ -383,6 +387,7 @@ const actions = {
     ui.ad = null;
     done(old ? 'حُفظ التعديل' : 'نُشر الإعلان في الواجهة');
   },
+  'new-ad'() { ui.ad = { id: '', title: '', text: '', link: '', image: '' }; render(); $('ad.title').focus(); },
   'edit-ad'(id) { ui.ad = { ...byId(app.data.ads, id) }; render(); $('adForm').scrollIntoView(); },
   'cancel-ad'() { ui.ad = null; render(); },
   'remove-ad-image'() { ui.ad.image = ''; render(); },
@@ -436,13 +441,14 @@ const actions = {
     ui.person = null;
     done('حُفظت الصلاحيات. تظهر لصاحبها عند دخوله أو تحديث الصفحة');
   },
+  'new-person'() { ui.person = { email: '', name: '', editing: false, perms: {} }; render(); $('person.name').focus(); },
   'edit-person'(id) {
     const r = byId(app.data.roles, id);
     ui.person = { email: id, name: r.name, editing: true, perms: Object.fromEntries(r.perms.map(p => [p, true])) };
     render();
     scrollTo(0, 0);
   },
-  async 'review-requests'() { await openTab('people'); scrollTo(0, 0); },
+  'review-requests': () => actions.tab('people'),
   async 'approve-request'(id) {
     const r = byId(app.data.requests, id);
     if (r.email === app.session.email) fail('هذا إيميلك، ولديك كل الصلاحيات. ارفض الطلب');
