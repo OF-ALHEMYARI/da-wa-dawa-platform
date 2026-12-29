@@ -9,15 +9,17 @@ service cloud.firestore {
       return request.auth != null && request.auth.token.email_verified == true;
     }
     function email() { return request.auth.token.email.lower(); }
+    // المالك والمصرح لهم يدخلون بحساب Google فقط، فلا يكفي حساب بكلمة مرور على الإيميل نفسه
+    function byGoogle() { return signedIn() && request.auth.token.firebase.sign_in_provider == 'google.com'; }
     function isOwner() {
-      return signedIn() && email() == 'OWNER_EMAIL'; // <-- إيميل المالك هنا
+      return byGoogle() && email() == 'OWNER_EMAIL'; // <-- إيميل المالك هنا
     }
     function rolePath() { return /databases/$(db)/documents/roles/$(email()); }
-    function isStaff() { return isOwner() || (signedIn() && exists(rolePath())); }
+    function isStaff() { return isOwner() || (byGoogle() && exists(rolePath())); }
     // الصلاحيات: teach (شيخ) content (المحتوى) grades (الدرجات) media (الإعلانات) remind (التذكير)
     // admin (صلاحيات كاملة): كل ما سبق مع الواجهة والإعدادات وطلب إضافة أشخاص. لا تشمل الحسابات ولا منح الصلاحيات
     function can(perm) {
-      return isOwner() || (signedIn() && exists(rolePath()) && get(rolePath()).data.perms.hasAny([perm, 'admin']));
+      return isOwner() || (byGoogle() && exists(rolePath()) && get(rolePath()).data.perms.hasAny([perm, 'admin']));
     }
     function validPerms(p) {
       return p is list && p.toSet().hasOnly(['admin', 'teach', 'content', 'grades', 'media', 'remind']);

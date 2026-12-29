@@ -28,6 +28,20 @@ export function signIn() {
   provider.setCustomParameters({ prompt: 'select_account' });
   return fb.signInWithPopup(auth, provider);
 }
+// الإيميل وكلمة المرور. لا تقبل القواعد حساباً قبل تفعيل إيميله، والروابط في الرسائل تعيد إلى الموقع
+const back = () => ({ url: location.origin + location.pathname });
+export const signInEmail = (email, password) => fb.signInWithEmailAndPassword(auth, email, password);
+export async function signUpEmail(email, password) {
+  const { user } = await fb.createUserWithEmailAndPassword(auth, email, password);
+  await sendVerification(user);
+}
+export const sendVerification = user => fb.sendEmailVerification(user, back());
+export const resetPassword = email => fb.sendPasswordResetEmail(auth, email, back());
+export async function checkVerified(user) {
+  await user.reload();
+  if (user.emailVerified) await user.getIdToken(true); // رمز جديد فيه أن الإيميل مفعّل
+  return user.emailVerified;
+}
 
 // ==================== أدوات ====================
 const ref = path => fb.doc(db, path);
@@ -57,13 +71,16 @@ export const loadProgram = () => get('config/program');
 
 export async function loadSession(user) {
   const email = user.email.toLowerCase();
-  let [role, student] = await Promise.all([get(`roles/${email}`), get(`students/${user.uid}`)]);
-  if (!role && await claimOwnership(user, email, Boolean(student))) role = await get(`roles/${email}`);
+  let [role, student, { signInProvider }] = await Promise.all([get(`roles/${email}`), get(`students/${user.uid}`), user.getIdTokenResult()]);
+  // الصلاحيات لمن دخل بحساب Google فقط، كما في القواعد
+  const roleNeedsGoogle = Boolean(role) && signInProvider !== 'google.com';
+  if (roleNeedsGoogle) role = null;
+  if (!role && !roleNeedsGoogle && await claimOwnership(user, email, Boolean(student))) role = await get(`roles/${email}`);
   const [program, account] = await Promise.all([
     getOrNull('config/program'),
     student ? get(`accounts/${user.uid}`) : null
   ]);
-  return { user, email, role, student: student && { ...student, id: user.uid }, account, program };
+  return { user, email, role, roleNeedsGoogle, student: student && { ...student, id: user.uid }, account, program };
 }
 
 // أول دخول للمالك: القواعد وحدها تعرف إيميله، فنجرّب قراءة محصورة به ثم ننشئ البيانات الأولى

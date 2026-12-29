@@ -27,7 +27,7 @@ async function person(uid, email, name, viewport = { width: 1200, height: 900 })
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
   page.on('pageerror', e => problems.push(`${uid}: ${e.message}`));
-  page.on('console', m => { if (m.type() === 'error' && !/403|permission/i.test(m.text())) problems.push(`${uid}: ${m.text()}`); });
+  page.on('console', m => { if (m.type() === 'error' && !/403|permission/i.test(m.text()) && !(uid === 'em' && /400/.test(m.text()))) problems.push(`${uid}: ${m.text()}`); });
   page.on('dialog', d => (d.type() === 'prompt' ? d.accept(api.answer) : d.accept()));
   await page.addInitScript(t => { window.testIdToken = t; }, JSON.stringify({ sub: uid, email, email_verified: true, name }));
   await page.goto('http://localhost:5055/');
@@ -51,7 +51,7 @@ async function person(uid, email, name, viewport = { width: 1200, height: 900 })
       await page.waitForTimeout(350);
       await page.screenshot({ path: `${SHOTS}${name}.png`, fullPage: !name.startsWith('phone') });
     },
-    login: async () => { await page.click('[data-action="sign-in"]'); await page.waitForSelector('#userBox:not([hidden])'); }
+    login: async () => { await page.click('[data-action="auth"][data-id="in"]'); await page.click('[data-action="sign-in"]'); await page.waitForSelector('#userBox:not([hidden])'); }
   };
   return api;
 }
@@ -61,7 +61,7 @@ const phone = { width: 375, height: 780 };
 try {
   // الزائر: الكتاب والواجهة
   const guest = await person('guest', 'guest@test.com', 'زائر', phone);
-  await guest.sees('الدخول بحساب Google');
+  await guest.sees('تسجيل الدخول');
   assert.equal(await guest.page.isVisible('#nav'), false);
   await guest.shot('landing-phone');
   for (let i = 0; i < 3; i++) { await guest.act('book', '1'); }
@@ -90,6 +90,25 @@ try {
   await student.act('register');
   await student.sees('تم تسجيلك'); assert(!(await student.text()).includes('الدعاء سلاح'));
   assert.equal(await student.page.isVisible('#nav'), false);
+
+  // التسجيل بالإيميل: أخطاء واضحة، ثم تفعيل، ثم استعادة كلمة المرور
+  const mail = await person('em', 'unused@test.com', 'x', phone);
+  const outbox = async type => (await (await fetch('http://127.0.0.1:9099/emulator/v1/projects/demo-dawa/oobCodes')).json()).oobCodes.filter(c => c.requestType === type).at(-1);
+  const submit = async (email, password) => { await mail.fill('auth.email', email); if (password !== undefined) await mail.fill('authPassword', password); await mail.page.keyboard.press('Enter'); };
+  const error = text => mail.page.waitForFunction(t => document.querySelector('.form-error')?.textContent.includes(t), text);
+  await mail.act('auth', 'up'); await mail.shot('auth-up-phone');
+  await submit('mail', 'password1'); await error('إيميلاً صحيحاً'); await submit('Mail@test.com', '123'); await error('8 أحرف');
+  await mail.act('show-password'); assert.equal(await mail.page.getAttribute('#authPassword', 'type'), 'text');
+  await submit('Mail@test.com', 'password1'); await mail.sees('فعّل إيميلك'); await mail.sees('mail@test.com'); await mail.shot('auth-verify-phone');
+  await mail.act('check-verified'); await mail.toast('لم يُفعّل بعد'); await mail.page.reload(); await mail.sees('فعّل إيميلك');
+  await fetch((await outbox('VERIFY_EMAIL')).oobLink); await mail.act('check-verified'); await mail.sees('خطوة واحدة');
+  await mail.act('sign-out'); await mail.act('auth', 'in'); await mail.shot('auth-in-phone');
+  await submit('mail@test.com', 'wrong-pass'); await error('غير صحيحة');
+  await mail.act('auth', 'reset'); assert.equal(await mail.page.inputValue('[id="auth.email"]'), 'mail@test.com'); await submit('mail@test.com'); await mail.sees('راجع إيميلك');
+  await fetch(`${(await outbox('PASSWORD_RESET')).oobLink}&newPassword=password2`);
+  await mail.act('auth', 'in'); await submit('mail@test.com', 'password1'); await error('غير صحيحة'); await submit('mail@test.com', 'password2'); await mail.sees('خطوة واحدة');
+  await mail.act('sign-out'); await mail.act('auth', 'up'); await submit('mail@test.com', 'password3'); await error('مسجل من قبل');
+  await mail.page.context().close();
 
   // الشيخ: محاضرة مع صفحات من الكتاب
   const sheikh = await person('sh', 'sheikh@test.com', 'خالد');

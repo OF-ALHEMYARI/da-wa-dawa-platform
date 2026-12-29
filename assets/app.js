@@ -3,7 +3,7 @@ import * as api from './api.js';
 import { buildLecture, gradesCsv, html, lectureToForm, newLecture, newQuestion, clampPct, normalizeEmail, parseGrade, reminderText, safeUrl, upcomingSessions } from './core.js';
 import { $, app, can, getPath, isOwner, isStaff, saveAs, setPath, siteUrl, texts, toast, today, ui } from './ui.js';
 import { DEFAULT_LOGO } from './defaults.js';
-import { landingView, registerView, studentView } from './views-public.js';
+import { landingView, registerView, studentView, verifyView } from './views-public.js';
 import { answerKeys, frontDraft, LIVE, myGroups, myTabs, navView, PERMS, requestAlert, requestList, subnavView } from './views-staff.js';
 import { mountBook, mountTilt, turn } from './book.js';
 
@@ -16,6 +16,7 @@ function currentView() {
   if (!app.ready) return html`<p class="center muted">جارٍ التحميل…</p>`;
   if (app.error) return html`<section class="card narrow center"><h2>تعذر الاتصال</h2><p>${app.error}</p><div class="actions"><button type="button" class="btn" data-action="reload">إعادة المحاولة</button></div></section>`;
   if (!app.session) return landingView();
+  if (app.session.unverified) return verifyView();
   if (isStaff()) {
     const tab = currentTab();
     return tabNeeds(tab).every(n => app.data[n]) ? tab.view() : html`<p class="center muted">جارٍ التحميل…</p>`;
@@ -115,7 +116,8 @@ async function startSession(user) {
   app.data = {};
   render();
   try {
-    app.session = user ? await api.loadSession(user) : null;
+    app.session = !user ? null : user.emailVerified ? await api.loadSession(user) : { user, email: user.email, unverified: true };
+    ui.auth = { mode: '', email: '' };
     app.site = await api.loadSite();
     rememberBrand();
     app.program = app.session?.program || null;
@@ -132,6 +134,14 @@ async function startSession(user) {
   if (app.session && isStaff() && !app.error) await run(() => openTab(ui.tab));
   checkRequests();
 }
+// من فتح رابط التفعيل ثم عاد إلى الصفحة يدخل مباشرة
+async function checkVerified() {
+  const { session } = app;
+  if (document.hidden || !session?.unverified || !await api.checkVerified(session.user)) return false;
+  if (app.session === session) await startSession(session.user);
+  return true;
+}
+document.addEventListener('visibilitychange', () => checkVerified().catch(() => {}));
 const answersKey = () => `answers_${app.session.user.uid}`;
 
 function errorText(e) {
@@ -142,7 +152,15 @@ function errorText(e) {
     'auth/popup-blocked': 'منع المتصفح نافذة الدخول. اسمح بالنوافذ المنبثقة ثم حاول مجدداً.',
     'auth/network-request-failed': 'لا يوجد اتصال بالإنترنت.',
     'auth/unauthorized-domain': 'لم يُضف نطاق الموقع إلى Authorized domains في Firebase.',
-    'auth/operation-not-allowed': 'لم يُفعّل الدخول بحساب Google في Firebase.'
+    'auth/operation-not-allowed': 'طريقة الدخول هذه غير مفعّلة. استخدم حساب Google.',
+    'auth/invalid-email': 'اكتب إيميلاً صحيحاً.',
+    'auth/email-already-in-use': 'هذا الإيميل مسجل من قبل. سجّل الدخول، أو اختر «نسيت كلمة المرور؟».',
+    'auth/weak-password': 'اختر كلمة مرور أقوى.',
+    'auth/password-does-not-meet-requirements': 'اختر كلمة مرور أقوى.',
+    'auth/too-many-requests': 'محاولات كثيرة. انتظر قليلاً ثم حاول مجدداً.',
+    'auth/user-disabled': 'هذا الحساب موقوف. تواصل مع إدارة البرنامج.',
+    ...Object.fromEntries(['invalid-credential', 'invalid-login-credentials', 'wrong-password', 'user-not-found'].map(c =>
+      [`auth/${c}`, 'الإيميل أو كلمة المرور غير صحيحة. إن سجلت بحساب Google فادخل به.']))
   };
   return messages[e.code] || e.userMessage || 'حدث خطأ غير متوقع. حاول مجدداً.';
 }
@@ -223,6 +241,14 @@ const actions = {
   book(step) { turn(Number(step)); },
   'sign-in': () => api.signIn(),
   'sign-out': () => api.signOut(),
+  auth(mode) { ui.auth = { mode, email: ui.auth.email }; render(); scrollTo(0, 0); if (mode) $('auth.email').focus({ preventScroll: true }); },
+  'show-password'(_, el) {
+    const field = $('authPassword'), show = field.type === 'password';
+    field.type = show ? 'text' : 'password';
+    el.textContent = show ? 'إخفاء' : 'إظهار';
+  },
+  async 'check-verified'() { if (!await checkVerified()) fail('لم يُفعّل بعد. افتح الرابط في الرسالة أولاً'); },
+  async 'resend-verification'() { await api.sendVerification(app.session.user); toast('أرسلنا الرسالة من جديد'); },
   tab(id) { scrollTo(0, 0); return openTab(id); },
   group(id) { return actions.tab(ui.last[id] || myGroups().find(g => g.id === id).tabs[0].id); }, // يعود إلى آخر صفحة فتحها في القسم
   refresh: () => openTab(ui.tab, true),
@@ -538,6 +564,29 @@ const changes = {
 };
 
 // ==================== الأحداث ====================
+// نماذج الدخول: زر Enter يعمل، والخطأ يظهر داخل النموذج
+const forms = {
+  in: (email, password) => { if (!password) fail('اكتب كلمة المرور'); return api.signInEmail(email, password); },
+  up: (email, password) => { if (password.length < 8) fail('كلمة المرور 8 أحرف على الأقل'); return api.signUpEmail(email, password); },
+  async reset(email) { await api.resetPassword(email); ui.auth.sent = true; render(); }
+};
+document.addEventListener('submit', async e => {
+  e.preventDefault();
+  const form = e.target, submit = form.querySelector('[type="submit"]'), error = form.querySelector('.form-error');
+  if (submit.disabled) return;
+  submit.disabled = true;
+  error.textContent = '';
+  try {
+    const email = normalizeEmail(form.elements.email.value);
+    if (!email) fail('اكتب إيميلاً صحيحاً');
+    ui.auth.email = email;
+    await forms[form.dataset.submit](email, form.elements.password?.value || '');
+  } catch (x) {
+    if (error.isConnected) error.textContent = errorText(x); else toast(errorText(x));
+    if (!x.userMessage && !/^auth\//.test(x.code)) console.error(x);
+  }
+  submit.disabled = false;
+});
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-action]');
   if (el) run(() => actions[el.dataset.action]?.(el.dataset.id, el), el);

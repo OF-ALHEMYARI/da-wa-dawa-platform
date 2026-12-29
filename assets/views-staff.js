@@ -352,7 +352,7 @@ function peopleView() {
     <div id="requestList">${requestList()}</div>
     ${person && html`<section class="card" id="personForm"><h2>${person.editing ? 'تعديل الصلاحيات' : 'إضافة شخص'}</h2>
       ${!isOwner() && muted('يصل طلبك إلى المالك، ولا تعمل الصلاحيات قبل موافقته. الإبقاء على الشخص أو إزالته للمالك وحده.')}
-      ${person.editing ? html`<p><strong>${person.name}</strong><br><bdi class="muted">${person.email}</bdi></p>` : html`<div class="grid-2">${input('person.name', 'الاسم', { max: 100 })}${input('person.email', 'إيميل حسابه في Google', { type: 'email', max: 200 })}</div>`}
+      ${person.editing ? html`<p><strong>${person.name}</strong><br><bdi class="muted">${person.email}</bdi></p>` : html`<div class="grid-2">${input('person.name', 'الاسم', { max: 100 })}${input('person.email', 'إيميل حسابه في Google (صلاحياته تعمل عند الدخول به)', { type: 'email', max: 200 })}</div>`}
       <h3>ما الذي يستطيع فعله؟</h3>
       ${PERMS.filter(([id]) => id === 'admin' || !person.perms.admin).map(([id, label, hint]) => check(`person.perms.${id}`, label, hint, id === 'admin'))}
       <div class="actions">${button('save-person', isOwner() ? 'حفظ' : 'إرسال إلى المالك للموافقة')}${button('cancel-person', 'إلغاء', { kind: 'outline' })}</div>
@@ -454,7 +454,7 @@ function frontPreview() {
 function settingsView() {
   ui.settings ??= { registrationOpen: app.site.registrationOpen, portalOpen: app.program.portalOpen, whatsappUrl: app.program.whatsappUrl };
   return html`<section class="card narrow"><h2>الإظهار والإخفاء</h2>
-    ${check('settings.registrationOpen', 'التسجيل مفتوح', 'يستطيع أي شخص الدخول بحساب Google والتسجيل')}
+    ${check('settings.registrationOpen', 'التسجيل مفتوح', 'يستطيع أي شخص إنشاء حساب بالإيميل أو بحساب Google')}
     ${check('settings.portalOpen', 'صفحة الطلاب ظاهرة', 'عند إخفائها يرى الطالب المسجل رسالة «تم تسجيلك» والإعلانات فقط')}
     ${input('settings.whatsappUrl', 'رابط مجموعة واتساب (يظهر للطلاب المسجلين)', { type: 'url', placeholder: 'https://chat.whatsapp.com/...' })}
     <div class="actions">${button('save-settings', 'حفظ الإعدادات')}</div></section>
