@@ -4,12 +4,12 @@ import { html } from './core.js';
 let page = 0;
 
 // كل ورقة: وجه يظهر يساراً قبل القلب، وظهر يظهر يميناً بعده (اتجاه الكتاب العربي)
-export function bookView(titles) {
+export function bookView(titles, t) {
   const sheets = [
-    { front: html`<span class="book-kicker">الإمام ابن قيّم الجوزية</span><strong class="book-title">الداء والدواء</strong><span class="book-rule"></span><span class="book-kicker">سكاريا</span>`,
-      back: html`<p class="book-quote">«ما أنزل الله داءً إلا أنزل له شفاءً»</p><small>رواه البخاري</small>` },
+    { front: html`<span class="book-kicker">${t.bookAuthor}</span><strong class="book-title">${t.bookTitle}</strong><span class="book-rule"></span><span class="book-kicker">${t.bookPlace}</span>`,
+      back: html`<p class="book-quote">${t.bookQuote}</p><small>${t.bookQuoteSource}</small>` },
     ...titles.map((title, i) => ({
-      front: i === 0 ? html`<strong>${titles.length === 5 ? 'خمس محطات' : 'محطات البرنامج'}</strong><p>من 11 يناير حتى 20 رمضان</p>`
+      front: i === 0 ? html`<strong>${titles.length === 5 ? 'خمس محطات' : 'محطات البرنامج'}</strong><p>${t.period}</p>`
         : html`<p class="book-chapter">${titles[i - 1]}</p>`,
       back: html`<span class="book-number">${i + 1}</span>`
     }))
@@ -17,7 +17,7 @@ export function bookView(titles) {
   const last = titles.length ? html`<p class="book-chapter">${titles.at(-1)}</p>` : '';
   return html`
     <div class="book-wrap">
-      <div class="book-scene" id="book" tabindex="0" role="group" aria-roledescription="كتاب" aria-label="كتاب الداء والدواء، استخدم السهمين لتقليب الصفحات" data-pages="${sheets.length}">
+      <div class="book-scene" id="book" tabindex="0" role="group" aria-roledescription="كتاب" aria-label="كتاب ${t.bookTitle}، استخدم السهمين لتقليب الصفحات" data-pages="${sheets.length}">
         <div class="book" aria-hidden="true">
           <div class="book-back"></div>
           <div class="book-block">${last}</div>

@@ -79,13 +79,18 @@ test('التذكير: أقرب موعد، وتقسيم المستلمين دون
   const program = Core.buildProgram(plan(), [lecture()]);
   const [next] = Core.upcomingSessions(program, '2027-01-12');
   assert.equal(next.id, 'on-1-1');
-  assert.match(Core.reminderText(next, 'https://x/'), /14 يناير/);
+  assert.match(Core.reminderText(next, 'https://x/', 'اسم'), /«اسم»[^]*14 يناير/);
   const emails = Array.from({ length: 700 }, (_, i) => `student.number.${i}@gmail.com`);
-  const links = Core.gmailLinks(emails, 'تذكير', Core.reminderText(next, 'https://x/'));
+  const links = Core.gmailLinks(emails, 'تذكير', Core.reminderText(next, 'https://x/', 'اسم'));
   assert.equal(links.reduce((a, l) => a + l.count, 0), 700);
   assert.ok(links.every(l => l.url.length <= 7000));
 });
 
 test('ملف CSV يعطّل الصيغ', () => {
   assert.match(Core.toCsv([['=1+1', 'a"b', -5]]), /"'=1\+1","a""b","-5"/);
+});
+
+test('البحث يتجاهل الهمزات والتشكيل', () => {
+  assert.equal(Core.searchKey(' أَحمد  الآنسة '), Core.searchKey('احمد الانسه'));
+  assert(Core.searchKey('مصطفى').includes(Core.searchKey('مصطفي')));
 });

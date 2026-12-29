@@ -1,6 +1,8 @@
 // لوحة الإدارة. كل شخص يرى التبويبات التي منحه المالك صلاحيتها، والقواعد في firestore.rules تفرض ذلك.
-import { formatDate, gmailLinks, hasContent, html, rankStudents, reminderText, upcomingSessions, whatsappLink } from './core.js';
-import { app, area, button, can, check, fileButton, input, isOwner, isStaff, lectureCard, muted, pill, select, siteUrl, stat, today, ui } from './ui.js';
+import { formatDate, gmailLinks, hasContent, html, rankStudents, reminderText, searchKey, studentMetrics, upcomingSessions, whatsappLink } from './core.js';
+import { DEFAULT_LOGO } from './defaults.js';
+import { heroView } from './views-public.js';
+import { app, area, button, can, check, fileButton, input, isOwner, isStaff, lectureCard, muted, pill, select, siteUrl, stat, texts, today, ui } from './ui.js';
 
 export const PERMS = [
   ['content', 'إدارة المحتوى', 'الأقسام والدروس ونشر المحاضرات والإظهار والإخفاء'],
@@ -19,7 +21,8 @@ export const TABS = [
   { id: 'ads', label: 'الإعلانات', perm: 'media', needs: ['ads'], view: adsTabView },
   { id: 'remind', label: 'التذكير', perm: 'remind', needs: [], ownerNeeds: ['students', 'accounts'], view: remindView },
   { id: 'people', label: 'الصلاحيات', owner: true, needs: ['roles'], view: peopleView },
-  { id: 'accounts', label: 'الحسابات', owner: true, needs: ['students', 'accounts'], view: accountsView },
+  { id: 'accounts', label: 'الحسابات', owner: true, needs: ['lectures', 'students', 'accounts'], view: accountsView },
+  { id: 'front', label: 'الواجهة', owner: true, needs: [], view: frontView },
   { id: 'settings', label: 'الإعدادات', owner: true, needs: [], view: settingsView }
 ];
 export const myTabs = () => (isStaff() ? TABS.filter(t => (t.owner ? isOwner() : can(t.perm))) : []);
@@ -67,8 +70,13 @@ function gradesView() {
         const answered = data().students.filter(s => s.answers[lec.id]);
         return html`<details class="q-block" id="ins_${q.id}"><summary><span class="grow">${lec.title}<br><small>س${i + 1}: ${q.text}</small></span><small class="muted">${answered.length} إجابة</small></summary>
           ${q.type === 'mcq' && html`<p class="accent">الصحيح: ${full?.options[full.correctIndex]}</p>`}
-          ${answered.length > 0 && table('إجابات السؤال', ['الطالب', 'الإجابة'], answered.map(s => html`<tr><td>${s.name}</td>
-            <td class="answer-cell">${q.type === 'mcq' ? q.options[s.answers[lec.id][q.id]] : data().essays.find(e => e.id === s.essays[q.id])?.text}</td></tr>`))}
+          ${answered.length > 0 && (q.type === 'mcq'
+            ? table('إجابات السؤال', ['الطالب', 'الإجابة'], answered.map(s => html`<tr><td>${s.name}</td><td class="answer-cell">${q.options[s.answers[lec.id][q.id]]}</td></tr>`))
+            : table('إجابات السؤال', ['الطالب', 'الإجابة', 'الدرجة'], answered.map(s => {
+              const e = data().essays.find(x => x.id === s.essays[q.id]);
+              return html`<tr><td>${s.name}</td><td class="answer-cell">${e?.text}</td><td>${e?.status === 'approved'
+                ? html`<strong>${s.grades[q.id]}%</strong><br>${button('return-essay', 'إعادة التصحيح', { id: e.id, small: true, kind: 'outline' })}` : e?.status === 'graded' ? 'تنتظر اعتمادك' : 'عند الشيخ'}</td></tr>`;
+            })))}
         </details>`;
       }))}
     </section>`;
@@ -81,12 +89,12 @@ const stateLabel = s => STATES.find(([id]) => id === s)[1];
 function contentView() {
   const pending = data().lectures.filter(l => !l.published);
   const published = data().lectures.filter(l => l.published);
-  const lectureItem = l => html`<details class="q-block" id="pub_${l.id}"><summary><span class="grow">${l.title}</span>${pill(l.published ? 'open' : 'pending', l.published ? 'ظاهرة' : 'مخفية')}</summary>
+  const lectureItem = l => html`<details class="q-block" id="pub_${l.id}"><summary><span class="grow">${l.title}${l.date && html`<br><small class="muted">${formatDate(l.date, l.time)}</small>`}</span>${pill(l.published ? 'open' : 'pending', l.published ? 'ظاهرة' : 'مخفية')}</summary>
     ${lectureCard(l)}<ol>${l.questions.map(q => html`<li>${q.text}${q.type === 'mcq' && html`<br><small class="muted">${q.options.join('، ')}. الصحيح: ${q.options[q.correctIndex]}</small>`}</li>`)}</ol>
-    <div class="actions">${l.published ? button('hide-lecture', 'إخفاء عن الطلاب', { id: l.id, kind: 'outline', small: true }) : html`
-      ${button('publish-lecture', 'نشر للطلاب', { id: l.id, small: true })}${button('edit-lecture', 'تعديل', { id: l.id, kind: 'outline', small: true })}`}
+    <div class="actions">${l.published ? button('hide-lecture', 'إخفاء عن الطلاب', { id: l.id, kind: 'outline', small: true }) : button('publish-lecture', 'نشر للطلاب', { id: l.id, small: true })}
+      ${button('edit-lecture', 'تعديل', { id: l.id, kind: 'outline', small: true })}
       ${button('delete-lecture', 'حذف', { id: l.id, kind: 'danger', small: true })}</div></details>`;
-  const sum = data().plan.sections.reduce((a, s) => a + s.programWeight, 0);
+  const sum = data().plan.sections.filter(s => s.state !== 'hidden').reduce((a, s) => a + s.programWeight, 0);
   return html`
     ${ui.lecture && lectureForm()}
     <section class="card"><h2>المحاضرات الحضورية</h2>
@@ -95,12 +103,13 @@ function contentView() {
       ${published.length > 0 && html`<h3>المنشورة (${published.length})</h3>${published.map(lectureItem)}`}
     </section>
     <section class="card"><h2>الأقسام والدروس الأونلاين</h2>
-      ${sum !== 100 && html`<p class="notice notice-warn">مجموع أوزان الأقسام ${sum}%. تُحسب النسبة العامة بالتناسب مع المجموع.</p>`}
+      ${sum !== 100 && html`<p class="notice notice-warn">مجموع أوزان الأقسام الظاهرة ${sum}%. تُحسب النسبة العامة بالتناسب مع المجموع.</p>`}
       ${data().plan.sections.map(sectionEditor)}
+      <div class="actions">${button('add-section', 'إضافة قسم', { kind: 'outline' })}</div>
     </section>`;
 }
 
-function sectionEditor(saved) {
+function sectionEditor(saved, index) {
   const sec = ui.sections[saved.id] ??= structuredClone(saved);
   const p = `sections.${sec.id}`;
   return html`<details class="q-block" id="edit_${sec.id}"><summary><span class="grow">${saved.title}</span>${pill(hasContent(saved) ? 'open' : 'locked', stateLabel(saved.state))}</summary>
@@ -114,7 +123,8 @@ function sectionEditor(saved) {
       ${input(`${p}.lessons.${i}.url`, 'رابط الدرس (Zoom أو YouTube أو غيرهما)', { type: 'url', placeholder: 'https://', max: 500 })}
       ${fileField(`${p}.lessons.${i}`, l.file)}
       <div class="actions">${button('remove-lesson', 'حذف الدرس', { id: sec.id, extra: i, kind: 'danger', small: true })}</div></fieldset>`)}
-    <div class="actions">${button('add-lesson', 'إضافة درس', { id: sec.id, kind: 'outline' })}${button('save-section', 'حفظ القسم', { id: sec.id })}</div>
+    <div class="actions">${button('add-lesson', 'إضافة درس', { id: sec.id, kind: 'outline' })}${button('save-section', 'حفظ القسم', { id: sec.id })}
+      ${index > 0 && button('section-up', 'رفع القسم للأعلى', { id: sec.id, kind: 'outline' })}${button('delete-section', 'حذف القسم', { id: sec.id, kind: 'danger' })}</div>
   </details>`;
 }
 
@@ -133,6 +143,7 @@ function fileField(path, file) {
 function lectureForm() {
   const form = ui.lecture;
   return html`<section class="card" id="lectureForm"><h2>${form.id ? 'تعديل المحاضرة' : 'محاضرة جديدة'}</h2>
+    ${form.published && html`<p class="notice notice-warn">هذه المحاضرة منشورة، ويظهر التعديل للطلاب فور الحفظ. إن كان بعضهم قد أجاب فلا تضف أسئلة ولا تغيّر الخيارات، حتى لا تتأثر درجاتهم.</p>`}
     <div class="grid-2">
       <div>${input('lecture.title', 'عنوان المحاضرة (مطلوب)')}${select('lecture.sectionId', 'القسم', data().plan.sections.map(s => [s.id, s.title]))}
         <div class="grid-2">${input('lecture.date', 'التاريخ', { type: 'date' })}${input('lecture.time', 'الوقت', { type: 'time' })}</div>
@@ -161,7 +172,7 @@ function lecturesView() {
     ${ui.lecture ? lectureForm() : html`<section class="card"><div class="row-between"><h2>محاضراتي</h2>${button('new-lecture', 'محاضرة جديدة')}</div>
       ${mine.length === 0 && muted('لم تضف محاضرات بعد.')}
       ${mine.map(l => html`<div class="list-row"><div class="grow"><strong>${l.title}</strong>${l.date && html`<br><small class="muted">${formatDate(l.date, l.time)}</small>`}</div>
-        ${pill(l.published ? 'open' : 'pending', l.published ? 'منشورة' : 'تنتظر النشر')}${!l.published && button('edit-lecture', 'تعديل', { id: l.id, kind: 'outline', small: true })}</div>`)}
+        ${pill(l.published ? 'open' : 'pending', l.published ? 'منشورة' : 'تنتظر النشر')}${(!l.published || can('content')) && button('edit-lecture', 'تعديل', { id: l.id, kind: 'outline', small: true })}</div>`)}
     </section>`}`;
 }
 
@@ -208,26 +219,38 @@ function remindView() {
   const sessions = upcomingSessions(app.program, today());
   const chosen = sessions.find(s => s.id === ui.remind.session) || sessions[0];
   ui.remind.session = chosen?.id || '';
-  ui.remind.text ??= reminderText(chosen, siteUrl());
-  const text = ui.remind.text.trim();
-  const active = new Set((data().students || []).filter(s => s.active).map(s => s.id));
-  const emails = (data().accounts || []).filter(a => a.reminders && active.has(a.id)).map(a => a.email);
-  const mails = isOwner() && text ? gmailLinks(emails, `تذكير: ${chosen?.title || 'برنامج الداء والدواء'}`, text) : [];
+  ui.remind.text ??= reminderText(chosen, siteUrl(), texts().bookTitle);
   return html`<section class="card"><h2>إرسال تذكير</h2>
     ${sessions.length > 0 ? select('remind.session', 'الموعد', sessions.map(s => [s.id, `${formatDate(s.date, s.time)}: ${s.title}`]), true)
       : muted('لا توجد مواعيد قادمة. أضف التواريخ من تبويب «المحتوى»، أو اكتب رسالة.')}
     ${area('remind.text', 'الرسالة', { rows: 8, max: 1000 })}
-    <div class="actions remind-actions">
-      <a class="btn" id="waLink" href="${whatsappLink(text)}" target="_blank" rel="noopener noreferrer">إرسال بواتساب</a>
-      ${isOwner() && (mails.length === 0 ? button('none', 'إرسال بالإيميل', { disabled: true }) : mails.map((m, i) => html`
-        <a class="btn" data-mail="${i}" href="${m.url}" target="_blank" rel="noopener noreferrer">إرسال بالإيميل${mails.length > 1 ? ` (دفعة ${i + 1}: ${m.count})` : ` (${m.count})`}</a>`))}
-      ${button('publish-notice', 'نشر في صفحة الطلاب', { kind: 'outline' })}
-    </div>
+    <div class="actions remind-actions" id="sendLinks">${sendLinks()}</div>
     <ul class="muted"><li>واتساب: يفتح والرسالة جاهزة، فتختار مجموعة البرنامج وترسل.</li>
-      ${isOwner() && html`<li>الإيميل: يفتح Gmail والرسالة والمستلمون جاهزون، ولا يرى أحدهم إيميل غيره. تصل إلى من وافق على التذكير (${emails.length}).</li>`}</ul>
+      ${isOwner() && html`<li>الإيميل: يفتح Gmail والرسالة والمستلمون جاهزون، ولا يرى أحدهم إيميل غيره. تصل إلى من وافق على التذكير (${reminderEmails().length}).</li>`}</ul>
     ${app.program.notice && html`<div class="q-block"><strong>المنشور الآن في صفحة الطلاب</strong><p class="pre">${app.program.notice.text}</p>${button('clear-notice', 'إزالة', { kind: 'outline', small: true })}</div>`}
   </section>`;
 }
+
+function reminderEmails() {
+  const active = new Set((data().students || []).filter(s => s.active).map(s => s.id));
+  return (data().accounts || []).filter(a => a.reminders && active.has(a.id)).map(a => a.email);
+}
+function sendLinks() {
+  const text = ui.remind.text.trim();
+  const chosen = upcomingSessions(app.program, today()).find(s => s.id === ui.remind.session);
+  const mails = isOwner() && text ? gmailLinks(reminderEmails(), `تذكير: ${chosen?.title || texts().bookTitle}`, text) : [];
+  return html`<a class="btn" id="waLink" href="${whatsappLink(text)}" target="_blank" rel="noopener noreferrer">إرسال بواتساب</a>
+    ${isOwner() && (mails.length === 0 ? button('none', 'إرسال بالإيميل', { disabled: true }) : mails.map((m, i) => html`
+      <a class="btn" data-mail="${i}" href="${m.url}" target="_blank" rel="noopener noreferrer">إرسال بالإيميل${mails.length > 1 ? ` (دفعة ${i + 1}: ${m.count})` : ` (${m.count})`}</a>`))}
+    ${button('publish-notice', 'نشر في صفحة الطلاب', { kind: 'outline' })}`;
+}
+
+// أجزاء تُحدَّث أثناء الكتابة دون إعادة عرض الصفحة، فلا يضيع مكان المؤشر: بداية المسار ثم العنصر ثم محتواه
+export const LIVE = [
+  ['remind.text', 'sendLinks', sendLinks],
+  ['accountSearch', 'accountList', accountList],
+  ['front.', 'frontPreview', frontPreview]
+];
 
 // ==================== المالك ====================
 function peopleView() {
@@ -246,16 +269,67 @@ function peopleView() {
     </section>`;
 }
 
+const LIST_LIMIT = 100;
 function accountsView() {
-  const accounts = new Map(data().accounts.map(a => [a.id, a]));
-  const students = [...data().students].sort((a, b) => a.name.localeCompare(b.name, 'ar'));
-  return html`<section class="card"><div class="row-between"><h2>حسابات الطلاب (${students.length})</h2><div class="actions">
+  return html`<section class="card"><div class="row-between"><h2>حسابات الطلاب (${data().students.length})</h2><div class="actions">
       ${button('refresh', 'تحديث', { small: true, kind: 'outline' })}${button('export-csv', 'تصدير إلى Excel', { small: true, kind: 'outline' })}${button('export-all', 'سحب قاعدة البيانات كاملة', { small: true })}</div></div>
     ${muted('هذه الصفحة لك وحدك. لا يستطيع بقية المصرح لهم قراءة الإيميلات ولا سحب القاعدة.')}
-    ${students.length === 0 && muted('لم يسجل أي طالب بعد.')}
-    ${students.map(s => html`<div class="list-row"><div class="grow"><strong>${s.name}</strong> ${!s.active && pill('pending', 'موقوف')}<br><bdi class="muted">${accounts.get(s.id)?.email}</bdi></div>
-      <div class="actions">${button('toggle-student', s.active ? 'إيقاف' : 'تفعيل', { id: s.id, small: true, kind: 'outline' })}${button('delete-student', 'حذف', { id: s.id, small: true, kind: 'danger' })}</div></div>`)}
+    ${data().students.length > 0 && input('accountSearch', 'ابحث بالاسم أو الإيميل', { type: 'search' })}
+    <div id="accountList">${accountList()}</div>
   </section>`;
+}
+function accountList() {
+  const { students, accounts } = data();
+  if (students.length === 0) return muted('لم يسجل أي طالب بعد.');
+  const byId = new Map(accounts.map(a => [a.id, a]));
+  const query = searchKey(ui.accountSearch);
+  const found = students.filter(s => !query || searchKey(s.name).includes(query) || byId.get(s.id)?.email.includes(query))
+    .sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+  const keys = answerKeys();
+  return html`${found.length === 0 && muted('لا توجد نتائج.')}
+    ${found.slice(0, LIST_LIMIT).map(s => {
+      const account = byId.get(s.id), { overallPct } = studentMetrics(app.program, keys, s);
+      const lectures = Object.values(app.program.lectures).filter(l => s.answers[l.id]);
+      return html`<details class="q-block" id="acc_${s.id}"><summary><span class="grow">${s.name}<br><bdi class="muted">${account?.email}</bdi></span>${s.active ? html`<span class="accent">${overallPct}%</span>` : pill('pending', 'موقوف')}</summary>
+        <ul><li>تاريخ التسجيل: ${account?.joined ? formatDate(account.joined.toDate().toLocaleDateString('en-CA')) : 'غير معروف'}</li>
+          <li>التذكير بالإيميل: ${account?.reminders ? 'موافق' : 'غير موافق'}</li>
+          <li>الدروس الأونلاين المكتملة: ${Object.values(s.lessons).filter(Boolean).length}</li>
+          <li>المحاضرات التي أجاب عنها: ${lectures.length ? lectures.map(l => l.title).join('، ') : 'لا شيء بعد'}</li></ul>
+        <div class="actions">${button('rename-student', 'تعديل الاسم', { id: s.id, small: true, kind: 'outline' })}${button('toggle-student', s.active ? 'إيقاف الحساب' : 'تفعيل الحساب', { id: s.id, small: true, kind: 'outline' })}${button('delete-student', 'حذف', { id: s.id, small: true, kind: 'danger' })}</div></details>`;
+    })}
+    ${found.length > LIST_LIMIT && muted(`يظهر أول ${LIST_LIMIT} من ${found.length}. استخدم البحث للوصول إلى البقية.`)}`;
+}
+
+function frontView() {
+  ui.front ??= { ...texts(), logo: app.site.logo || '', showBook: !app.site.hideBook };
+  const custom = Boolean(ui.front.logo);
+  return html`
+    <section class="card"><h2>نصوص الواجهة والشعار</h2>
+      ${muted('الحقل الذي تتركه فارغاً لا يظهر في الموقع. لا يتغير شيء عند الزوار قبل الحفظ.')}
+      <h3>أعلى الموقع</h3>
+      ${input('front.title', 'اسم المنصة', { max: 80 })}${input('front.subtitle', 'السطر تحت الاسم', { max: 120 })}
+      <div class="logo-row"><img class="brand-logo" src="${ui.front.logo || DEFAULT_LOGO}" alt="الشعار الحالي"><div class="field grow"><label for="logoFile">تغيير الشعار</label><input type="file" id="logoFile" accept="image/*" data-change="logo"></div></div>
+      ${custom && html`<div class="actions">${button('reset-logo', 'استعادة الشعار الأصلي', { kind: 'outline', small: true })}</div>`}
+      <h3>الصفحة الرئيسية</h3>
+      ${input('front.verse', 'الآية', { max: 200 })}${input('front.heading', 'العنوان الكبير', { max: 100 })}${area('front.intro', 'النص التعريفي', { max: 600 })}
+      <h3>الكتاب ثلاثي الأبعاد</h3>
+      ${check('front.showBook', 'إظهار الكتاب في الصفحة الرئيسية')}
+      <div class="grid-2">${input('front.bookTitle', 'اسم الكتاب (ويظهر في رسائل التذكير)', { max: 40 })}${input('front.bookAuthor', 'المؤلف', { max: 60 })}
+        ${input('front.bookPlace', 'السطر أسفل الغلاف', { max: 60 })}${input('front.period', 'مدة البرنامج', { max: 60 })}
+        ${input('front.bookQuote', 'الاقتباس في أول صفحة', { max: 160 })}${input('front.bookQuoteSource', 'مصدر الاقتباس', { max: 60 })}</div>
+      ${muted('عناوين الأقسام داخل الكتاب تتغير من تبويب «المحتوى».')}
+      <div class="actions">${button('save-front', 'حفظ ونشر')}${button('cancel-front', 'تراجع عن التغييرات', { kind: 'outline' })}</div>
+    </section>
+    <section class="card"><h2>المعاينة قبل الحفظ</h2><div id="frontPreview">${frontPreview()}</div></section>`;
+}
+export function frontDraft() {
+  const { logo, showBook, ...t } = ui.front;
+  return { texts: Object.fromEntries(Object.entries(t).map(([k, v]) => [k, v.trim()])), logo, hideBook: !showBook };
+}
+function frontPreview() {
+  const draft = frontDraft();
+  return html`<div class="preview-brand"><img class="brand-logo" src="${draft.logo || DEFAULT_LOGO}" alt=""><div><strong>${draft.texts.title}</strong><br><small>${draft.texts.subtitle}</small></div></div>
+    ${heroView({ ...app.site, ...draft }, true)}`;
 }
 
 function settingsView() {

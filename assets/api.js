@@ -2,7 +2,7 @@
 import * as fb from './vendor/firebase.js';
 import { firebaseConfig } from './firebase-config.js';
 import { buildKey, buildProgram, uid } from './core.js';
-import { defaultPlan } from './defaults.js';
+import { defaultPlan, newSection } from './defaults.js';
 
 export const configured = Boolean(firebaseConfig);
 export const ALL_PERMS = ['teach', 'content', 'grades', 'media', 'remind'];
@@ -139,6 +139,7 @@ export const loaders = {
   ads: async () => (await list('ads')).sort((a, b) => a.order - b.order)
 };
 
+const stop = message => { throw Object.assign(new Error(message), { userMessage: message }); };
 // أي تغيير في المحتوى يبدأ من أحدث نسخة في الخادم، ثم يعيد نشر ما يراه الطلاب في العملية نفسها
 export async function changeContent(change) {
   const [plan, lectures] = await Promise.all([loaders.plan(), loaders.lectures()]);
@@ -155,6 +156,16 @@ export async function changeContent(change) {
 export const saveSection = section => changeContent(plan => {
   plan.sections = plan.sections.map(s => (s.id === section.id ? section : s));
 });
+export const addSection = id => changeContent(plan => { plan.sections.push(newSection(id)); });
+export const moveSectionUp = id => changeContent(plan => {
+  const i = plan.sections.findIndex(s => s.id === id);
+  if (i > 0) plan.sections.splice(i - 1, 2, plan.sections[i], plan.sections[i - 1]);
+});
+export const deleteSection = id => changeContent((plan, lectures) => {
+  if (lectures.some(l => l.sectionId === id)) stop('في هذا القسم محاضرات. احذفها أو انقلها إلى قسم آخر أولاً');
+  if (plan.sections.length === 1) stop('يجب أن يبقى قسم واحد على الأقل');
+  plan.sections = plan.sections.filter(s => s.id !== id);
+});
 export const setPublished = (id, published) => changeContent((plan, lectures, writes) => {
   const next = lectures.map(l => (l.id === id ? { ...l, published, rev: (l.rev || 0) + 1 } : l));
   const lec = next.find(l => l.id === id);
@@ -166,11 +177,25 @@ export const deleteLecture = id => changeContent((plan, lectures, writes) => {
   writes.push(['delete', `lectures/${id}`], ['delete', `keys/${id}`]);
   return lectures.filter(l => l.id !== id);
 });
+// تعديل محاضرة منشورة: تصل إلى الطلاب فور الحفظ
+export const updatePublished = lecture => changeContent((plan, lectures, writes) => {
+  if (!lectures.some(l => l.id === lecture.id)) stop('حُذفت هذه المحاضرة. حدّث الصفحة');
+  const next = lectures.map(l => (l.id === lecture.id ? { ...lecture, by: l.by, published: l.published, rev: (l.rev || 0) + 1 } : l));
+  writes.push(['set', `lectures/${lecture.id}`, next.find(l => l.id === lecture.id)], ['set', `keys/${lecture.id}`, { answers: buildKey(lecture) }]);
+  return next;
+});
 // حفظ محاضرة غير منشورة
 export const saveLecture = (lecture, by) => fb.setDoc(ref(`lectures/${lecture.id}`), { ...lecture, by, published: false, rev: lecture.rev || 0 });
 
 export const gradeEssay = (id, score) => fb.updateDoc(ref(`essays/${id}`), { score, status: 'graded' });
-export const returnEssay = id => fb.updateDoc(ref(`essays/${id}`), { status: 'pending' });
+// إعادة إجابة إلى الشيخ، ولو سبق اعتمادها: تُسحب درجتها من الطالب حتى تُعتمد من جديد
+export const returnEssay = (essay, student) => commit(b => {
+  b.update(`essays/${essay.id}`, { status: 'pending' });
+  if (essay.questionId in student.grades) {
+    const { [essay.questionId]: _, ...grades } = student.grades;
+    b.update(`students/${student.id}`, { grades });
+  }
+});
 export const approveEssay = (essay, student) => commit(b => {
   b.update(`essays/${essay.id}`, { status: 'approved' });
   b.update(`students/${student.id}`, { [`grades.${essay.questionId}`]: essay.score });
@@ -215,6 +240,8 @@ export async function downloadFile(file) {
 // ==================== المالك ====================
 export const saveRole = (email, name, perms) => fb.setDoc(ref(`roles/${email}`), { name, perms });
 export const deleteRole = email => fb.deleteDoc(ref(`roles/${email}`));
+export const renameStudent = (id, name) => fb.updateDoc(ref(`students/${id}`), { name });
+export const setFront = front => fb.updateDoc(ref('public/site'), front);
 export const setActive = (id, active) => fb.updateDoc(ref(`students/${id}`), { active });
 export const deleteStudent = student => commit(b => {
   b.delete(`students/${student.id}`);

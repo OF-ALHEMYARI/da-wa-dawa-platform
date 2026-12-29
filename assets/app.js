@@ -1,12 +1,14 @@
 // التشغيل: العرض، الأحداث، والإجراءات.
 import * as api from './api.js';
 import { buildLecture, gradesCsv, html, lectureToForm, newLecture, newQuestion, clampPct, normalizeEmail, parseGrade, reminderText, safeUrl, upcomingSessions } from './core.js';
-import { $, app, can, getPath, isStaff, saveAs, setPath, siteUrl, toast, today, ui } from './ui.js';
+import { $, app, can, getPath, isStaff, saveAs, setPath, siteUrl, texts, toast, today, ui } from './ui.js';
+import { DEFAULT_LOGO } from './defaults.js';
 import { landingView, registerView, studentView } from './views-public.js';
-import { answerKeys, myTabs, PERMS } from './views-staff.js';
+import { answerKeys, frontDraft, LIVE, myTabs, PERMS } from './views-staff.js';
 import { mountBook, mountTilt, turn } from './book.js';
 
 const THEME_KEY = 'da_wa_dawa_theme';
+const BRAND_KEY = 'da_wa_dawa_brand';
 const FILE_LIMIT = 5e6;
 
 // ==================== العرض ====================
@@ -46,6 +48,20 @@ function render() {
   nav.querySelector('.active')?.scrollIntoView({ block: 'nearest', inline: 'center' });
 }
 
+// اسم المنصة وشعارها فوق كل الصفحات. تُحفظ نسخة محلية كي لا يظهر القديم لحظة الفتح
+function applyBrand(site) {
+  const { title, subtitle, bookTitle } = texts(site);
+  $('brandTitle').textContent = title;
+  $('brandSubtitle').textContent = subtitle;
+  document.title = [title, bookTitle && `برنامج ${bookTitle}`].filter(Boolean).join(' | ');
+  const logo = site?.logo || DEFAULT_LOGO;
+  for (const [el, attr] of [[$('brandLogo'), 'src'], [document.querySelector('link[rel="icon"]'), 'href']]) if (el.getAttribute(attr) !== logo) el.setAttribute(attr, logo);
+}
+function rememberBrand() {
+  applyBrand(app.site);
+  try { localStorage.setItem(BRAND_KEY, JSON.stringify({ texts: app.site?.texts, logo: app.site?.logo })); } catch { /* التخزين ممتلئ */ }
+}
+
 async function loadAdImages(root) {
   for (const img of root.querySelectorAll('img[data-ad]')) {
     const ad = app.site.ads.find(a => a.id === img.dataset.ad);
@@ -74,6 +90,7 @@ async function startSession(user) {
   try {
     app.session = user ? await api.loadSession(user) : null;
     app.site = await api.loadSite();
+    rememberBrand();
     app.program = app.session?.program || null;
     const student = app.session?.student;
     app.keys = student && app.program ? await api.loadStudentKeys(app.program, student) : {};
@@ -126,8 +143,18 @@ async function refreshProgram(message) {
 }
 function done(message) { render(); toast(message); }
 
+const readImage = file => createImageBitmap(file).catch(() => fail('تعذرت قراءة الصورة. جرّب صيغة JPG أو PNG'));
+// الشعار دائرة صغيرة: نقتطع مربعاً من وسط الصورة
+async function squareImage(file, size) {
+  const bitmap = await readImage(file);
+  const side = Math.min(bitmap.width, bitmap.height);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  canvas.getContext('2d').drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, size, size);
+  return canvas.toDataURL('image/jpeg', 0.88);
+}
 async function resizeImage(file) {
-  const bitmap = await createImageBitmap(file).catch(() => fail('تعذرت قراءة الصورة. جرّب صيغة JPG أو PNG'));
+  const bitmap = await readImage(file);
   const canvas = document.createElement('canvas');
   for (const [size, quality] of [[1280, 0.82], [1280, 0.65], [960, 0.65], [720, 0.55]]) {
     const scale = Math.min(1, size / Math.max(bitmap.width, bitmap.height));
@@ -227,6 +254,12 @@ const actions = {
     const { lecture, error } = buildLecture(ui.lecture);
     if (error) fail(error);
     lecture.rev = ui.lecture.rev || 0;
+    if (ui.lecture.published) {
+      const result = await api.updatePublished(lecture);
+      ui.lecture = null;
+      await contentChanged(result, 'حُفظ التعديل وظهر للطلاب');
+      return;
+    }
     await api.saveLecture(lecture, ui.lecture.by || app.session.email);
     ui.lecture = null;
     app.data.lectures = await api.loaders.lectures();
@@ -240,6 +273,19 @@ const actions = {
   },
 
   // ---------- الأقسام والدروس ----------
+  async 'add-section'() {
+    const id = `sec-${crypto.randomUUID()}`;
+    await contentChanged(await api.addSection(id), 'أُضيف قسم مخفي. اكتب عنوانه ودروسه ثم أظهره');
+    $(`edit_${id}`).open = true;
+    $(`edit_${id}`).scrollIntoView();
+  },
+  async 'section-up'(id) { await contentChanged(await api.moveSectionUp(id), 'رُفع القسم'); },
+  async 'delete-section'(id) {
+    if (!confirm(`حذف قسم «${byId(app.data.plan.sections, id).title}» ودروسه نهائياً؟ لإخفائه فقط غيّر حالته إلى «مخفي».`)) return;
+    const result = await api.deleteSection(id);
+    delete ui.sections[id];
+    await contentChanged(result, 'حُذف القسم');
+  },
   'add-lesson'(id) { ui.sections[id].lessons.push({ id: `on-${crypto.randomUUID()}`, title: '', date: '', time: '', url: '', file: null }); render(); },
   'remove-lesson'(id, el) { ui.sections[id].lessons.splice(Number(el.dataset.extra), 1); render(); },
   async 'save-section'(id) {
@@ -285,8 +331,12 @@ const actions = {
     done('اعتُمدت الدرجة');
   },
   async 'return-essay'(id) {
-    await api.returnEssay(id);
-    byId(app.data.essays, id).status = 'pending';
+    const essay = byId(app.data.essays, id);
+    const student = app.data.students.find(s => s.essays[essay.questionId] === id);
+    if (essay.status === 'approved' && !confirm('إعادة هذه الإجابة إلى الشيخ؟ تُسحب درجتها من الطالب حتى تعتمدها من جديد.')) return;
+    await api.returnEssay(essay, student);
+    essay.status = 'pending';
+    delete student.grades[essay.questionId];
     done('أُعيدت الإجابة إلى الشيخ');
   },
 
@@ -362,6 +412,15 @@ const actions = {
     app.data.roles = app.data.roles.filter(r => r.id !== id);
     done('أُزيلت الصلاحيات');
   },
+  async 'rename-student'(id) {
+    const s = byId(app.data.students, id);
+    const name = prompt('الاسم الجديد', s.name)?.trim().replace(/\s+/g, ' ');
+    if (name === undefined || name === s.name) return;
+    if (name.length < 2 || name.length > 60) fail('اكتب اسماً بين حرفين و60 حرفاً');
+    await api.renameStudent(id, name);
+    s.name = name;
+    done('عُدّل الاسم');
+  },
   async 'toggle-student'(id) {
     const s = byId(app.data.students, id);
     await api.setActive(id, !s.active);
@@ -384,6 +443,18 @@ const actions = {
     Object.assign(app.program, { portalOpen, whatsappUrl: next.whatsappUrl });
     done('حُفظت الإعدادات');
   },
+  async 'save-front'() {
+    const front = frontDraft();
+    if (!front.texts.title) fail('اكتب اسم المنصة');
+    await api.setFront(front);
+    Object.assign(app.site, front);
+    ui.front = null;
+    ui.remind.text = null;
+    rememberBrand();
+    done('حُفظت الواجهة وظهرت للزوار');
+  },
+  'cancel-front'() { ui.front = null; render(); },
+  'reset-logo'() { ui.front.logo = ''; render(); },
   async 'export-csv'() {
     for (const n of ['lectures', 'students', 'accounts']) app.data[n] ??= await api.loaders[n]();
     const emails = Object.fromEntries(app.data.accounts.map(a => [a.id, a.email]));
@@ -401,6 +472,7 @@ async function commitAds(list, changed, deletedId) {
 
 const changes = {
   async 'ad-image'(el) { if (el.files[0]) { ui.ad.image = await resizeImage(el.files[0]); render(); } },
+  async logo(el) { if (el.files[0]) { ui.front.logo = await squareImage(el.files[0], 240); render(); } },
   async reminders(el) {
     await api.setReminders(app.session.user.uid, el.checked);
     app.session.account.reminders = el.checked;
@@ -420,17 +492,21 @@ function readBound(el) {
   setPath(path, el.type === 'checkbox' ? el.checked : el.type === 'radio' ? Number(el.value) : el.value);
   if (path.startsWith('answers.')) localStorage.setItem(answersKey(), JSON.stringify(ui.answers));
 }
-document.addEventListener('input', e => { if (e.target.dataset.bind) readBound(e.target); });
+document.addEventListener('input', e => {
+  const path = e.target.dataset.bind;
+  if (!path) return;
+  readBound(e.target);
+  for (const [prefix, id, view] of LIVE) if (path.startsWith(prefix)) { $(id).innerHTML = String(view()); mountBook(); }
+});
 document.addEventListener('change', e => {
   const el = e.target;
   if (el.dataset.change) run(() => changes[el.dataset.change](el));
   if (!el.dataset.bind) return;
   readBound(el);
   if (el.dataset.bind === 'remind.session') {
-    ui.remind.text = reminderText(upcomingSessions(app.program, today()).find(s => s.id === el.value), siteUrl());
+    ui.remind.text = reminderText(upcomingSessions(app.program, today()).find(s => s.id === el.value), siteUrl(), texts().bookTitle);
   }
-  // روابط الإرسال مبنية على نص الرسالة، فتُحدّث بعد تعديله
-  if ('render' in el.dataset || el.dataset.bind === 'remind.text') render();
+  if ('render' in el.dataset) render();
 });
 
 // ==================== التشغيل ====================
@@ -441,6 +517,7 @@ function applyTheme(theme) {
   $('themeToggleBtn').setAttribute('aria-label', light ? 'التبديل إلى الوضع الداكن' : 'التبديل إلى الوضع الفاتح');
 }
 applyTheme(localStorage.getItem(THEME_KEY) || 'dark');
+try { applyBrand(JSON.parse(localStorage.getItem(BRAND_KEY))); } catch { /* نسخة محلية تالفة */ }
 if (api.configured) {
   api.init();
   render();

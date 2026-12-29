@@ -409,6 +409,10 @@ details[open] > summary::after { transform: rotate(180deg); }
 /* ==================== لوحة الإدارة ==================== */
 .nav-tabs { justify-content: safe center; overflow-x: auto; }
 .nav-btn { flex-shrink: 0; }
+.logo-row { display: flex; align-items: center; gap: 14px; margin-top: 10px; }
+#frontPreview .hero-title { color: var(--text); }
+.preview-brand { display: flex; align-items: center; gap: 14px; }
+.hero-single { grid-template-columns: 1fr; text-align: center; min-height: 0; }
 .file-field { margin-top: 14px; padding: 12px; border: 1px dashed var(--border); border-radius: 10px; }
 .actions .btn-sm { min-height: 40px; }
 input[type="checkbox"] { width: 20px; height: 20px; margin: 0; flex-shrink: 0; accent-color: var(--primary); }
@@ -417,7 +421,9 @@ input[type="checkbox"] { width: 20px; height: 20px; margin: 0; flex-shrink: 0; a
   .hero { grid-template-columns: 1fr; gap: 20px; text-align: center; min-height: 0; }
 }
 @media (max-width: 640px) {
-  .nav-tabs { justify-content: flex-start; }
+  /* كل التبويبات ظاهرة على الجوال بلا سحب */
+  .nav-tabs { position: static; display: grid; grid-template-columns: repeat(auto-fit, minmax(98px, 1fr)); }
+  .nav-btn { padding: 8px 6px; }
   .grid-weights { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .list-row { flex-wrap: wrap; }
   .list-row .grow { min-width: 60%; }
@@ -427,4 +433,4 @@ input[type="checkbox"] { width: 20px; height: 20px; margin: 0; flex-shrink: 0; a
 @media (prefers-reduced-motion: reduce) { .book, .sheet { transition: none; } }
 
 .field { margin-bottom: 4px; }
-.q-block + h3, .lecture + h3, .grid-2 + h3, .grid-weights + h3, .file-field + h3 { margin-top: 22px; }
+.actions + h3, .logo-row + h3, .q-block + h3, .lecture + h3, .grid-2 + h3, .grid-weights + h3, .file-field + h3 { margin-top: 22px; }

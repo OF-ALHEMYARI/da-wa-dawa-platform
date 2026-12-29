@@ -28,7 +28,7 @@ async function person(uid, email, name, viewport = { width: 1200, height: 900 })
   page.setDefaultTimeout(8000);
   page.on('pageerror', e => problems.push(`${uid}: ${e.message}`));
   page.on('console', m => { if (m.type() === 'error' && !/403|permission/i.test(m.text())) problems.push(`${uid}: ${m.text()}`); });
-  page.on('dialog', d => d.accept());
+  page.on('dialog', d => (d.type() === 'prompt' ? d.accept(api.answer) : d.accept()));
   await page.addInitScript(t => { window.testIdToken = t; }, JSON.stringify({ sub: uid, email, email_verified: true, name }));
   await page.goto('http://localhost:5055/');
   const api = {
@@ -66,7 +66,7 @@ try {
   const owner = await person('owner', 'owner@test.com', 'عمر');
   await owner.login();
   await owner.sees('لوحة الصدارة');
-  assert.equal(await owner.page.locator('#nav button').count(), 10);
+  assert.equal(await owner.page.locator('#nav button').count(), 11);
   await owner.tab('people');
   for (const [name, email, perm] of [['الشيخ خالد', 'Sheikh@test.com', 'teach'], ['الإعلامي', 'media@test.com', 'media'], ['المشرف', 'admin@test.com', 'content']]) {
     await owner.fill('person.name', name); await owner.fill('person.email', email);
@@ -117,6 +117,15 @@ try {
   await admin.fill('sections.1.lessons.0.url', 'javascript:alert(1)'); await admin.act('save-section', '1'); await admin.toast('https://');
   await admin.fill('sections.1.lessons.0.url', 'https://zoom.us/j/1'); await admin.act('save-section', '1'); await admin.toast('حُفظ القسم');
   await admin.shot('content');
+  // تعديل محاضرة منشورة يصل دون إخفائها، ثم إضافة قسم وترتيبه وحذفه
+  if (!await admin.page.isVisible('[data-action="edit-lecture"]')) await admin.page.click('[id^="pub_"] > summary');
+  await admin.act('edit-lecture'); await admin.sees('هذه المحاضرة منشورة'); await admin.fill('lecture.time', '21:30');
+  await admin.act('save-lecture'); await admin.toast('ظهر للطلاب'); await admin.sees('المنشورة (1)'); await admin.sees('21:30');
+  await admin.act('add-section'); await admin.toast('أُضيف قسم'); const added = await admin.page.locator('[id^="edit_"]').last().getAttribute('id');
+  await admin.fill(`sections.${added.slice(5)}.title`, `قسم إضافي ${XSS}`); await admin.act('save-section', added.slice(5)); await admin.toast('حُفظ القسم');
+  await admin.act('section-up', added.slice(5)); await admin.toast('رُفع القسم'); assert.equal(await admin.page.locator('[id^="edit_"]').nth(4).getAttribute('id'), added);
+  await admin.act('delete-section', added.slice(5)); await admin.toast('حُذف القسم'); assert.equal(await admin.page.locator('[id^="edit_"]').count(), 5);
+  await admin.act('delete-section', '1').catch(() => {}); await admin.toast('في هذا القسم محاضرات');
 
   // الإعلامي: صورة كبيرة تُضغط وتظهر للزائر
   const media = await person('md', 'media@test.com', 'إعلامي');
@@ -131,6 +140,19 @@ try {
   await media.act('toggle-ad'); await media.toast('أُخفي'); await guest.page.reload(); await guest.sees('الدخول'); assert(!(await guest.text()).includes('انطلاق'));
   await media.act('toggle-ad'); await media.toast('ظهر');
 
+  // المالك: نصوص الواجهة والشعار، مع معاينة قبل الحفظ
+  await owner.tab('front'); await owner.fill('front.heading', `عنوان جديد ${XSS}`); await owner.fill('front.verse', ''); await owner.fill('front.title', 'منصة الاختبار');
+  assert((await owner.page.innerText('#frontPreview')).includes('عنوان جديد')); assert.equal(await owner.page.locator('#frontPreview .verse').count(), 0);
+  await owner.page.setInputFiles('#logoFile', { name: 'l.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+  await owner.page.waitForSelector('#frontPreview .brand-logo[src^="data:image/jpeg"]'); await owner.shot('front');
+  await guest.page.reload(); await guest.sees('رحلة مع كتاب');
+  await owner.act('save-front'); await owner.toast('حُفظت الواجهة'); assert.equal(await owner.page.textContent('#brandTitle'), 'منصة الاختبار');
+  await guest.page.reload(); await guest.sees('عنوان جديد'); assert.equal(await guest.page.title(), 'منصة الاختبار | برنامج الداء والدواء');
+  assert(await guest.page.locator('#brandLogo[src^="data:image/jpeg"]').count()); assert.equal(await guest.page.locator('.verse').count(), 0);
+  await owner.page.uncheck('[id="front.showBook"]'); await owner.act('save-front'); await owner.toast('حُفظت الواجهة'); await guest.page.reload(); await guest.sees('عنوان جديد');
+  assert.equal(await guest.page.locator('#book').count(), 0); await guest.shot('landing-phone-nobook');
+  await owner.page.check('[id="front.showBook"]'); await owner.act('save-front'); await owner.toast('حُفظت الواجهة'); await guest.page.reload(); await guest.page.waitForSelector('#book');
+
   // المالك: إظهار صفحة الطلاب والتذكير
   await owner.tab('settings'); await owner.page.check('[id="settings.portalOpen"]'); await owner.fill('settings.whatsappUrl', 'https://chat.whatsapp.com/abc');
   await owner.act('save-settings'); await owner.toast('حُفظت الإعدادات');
@@ -138,6 +160,12 @@ try {
   await owner.tab('remind');
   const wa = await owner.page.getAttribute('#waLink', 'href'); assert(decodeURIComponent(wa).includes('لكل داء دواء') && wa.startsWith('https://wa.me/?text='));
   assert((await owner.page.getAttribute('[data-mail="0"]', 'href')).includes('bcc=st1%40test.com'));
+  // الرابط يتبع النص أثناء الكتابة، والنقرة الأولى بعد الكتابة تعمل
+  await owner.page.click('[id="remind.text"]'); await owner.page.keyboard.press('Control+End'); await owner.page.keyboard.type(' نص مضاف');
+  assert.equal(await owner.page.evaluate(() => document.activeElement.id), 'remind.text');
+  await owner.page.context().route('https://wa.me/**', r => r.fulfill({ body: 'wa' }));
+  const [waPage] = await Promise.all([owner.page.context().waitForEvent('page'), owner.page.click('#waLink')]);
+  await waPage.waitForLoadState(); assert(decodeURIComponent(waPage.url()).includes('نص مضاف')); await waPage.close();
   await owner.act('publish-notice'); await owner.toast('ظهر التنبيه'); await owner.shot('remind');
 
   // الطالب: يجيب، ويحمّل الصفحات، ولا تصله الإجابات قبل الإرسال
@@ -167,8 +195,19 @@ try {
   await student.page.reload(); await student.sees('7.1%');
   assert((await student.page.textContent('#view')).includes('درجتك: 80%'));
 
+  // تصحيح درجة معتمدة: تعود إلى الشيخ وتُسحب من الطالب ثم تُعتمد من جديد
+  await owner.page.locator('[id^="ins_"]').last().locator('summary').click(); await owner.act('return-essay'); await owner.toast('أُعيدت الإجابة');
+  await student.page.reload(); await student.sees('خطوتك التالية'); assert(!(await student.page.textContent('#view')).includes('درجتك: 80%'));
+  await sheikh.act('refresh'); await sheikh.sees('إجابتي'); await sheikh.page.fill('.input-num', '100'); await sheikh.act('grade-essay'); await sheikh.toast('حُفظت الدرجة');
+  await owner.act('refresh'); await owner.sees('تنتظر اعتمادك'); await owner.act('approve-essay'); await owner.toast('اعتُمدت');
+  await student.page.reload(); await student.sees('خطوتك التالية'); assert((await student.page.textContent('#view')).includes('درجتك: 100%'));
+
   // سحب القاعدة: المالك وحده
-  await owner.tab('accounts'); await owner.sees('st1@test.com'); await owner.shot('accounts');
+  await owner.tab('accounts'); await owner.sees('st1@test.com');
+  await owner.page.click('[id="accountSearch"]'); await owner.page.keyboard.type('غير موجود'); await owner.sees('لا توجد نتائج');
+  await owner.fill('accountSearch', 'ST1@'); await owner.sees('زيد'); await owner.fill('accountSearch', '');
+  await owner.page.click('[id^="acc_"] > summary'); await owner.sees('لكل داء دواء'); await owner.shot('accounts');
+  owner.answer = 'زيد بن ثابت'; await owner.act('rename-student'); await owner.toast('عُدّل الاسم'); await owner.sees('زيد بن ثابت');
   const [json] = await Promise.all([owner.page.waitForEvent('download'), owner.act('export-all')]);
   const dump = JSON.parse(readFileSync(await json.path(), 'utf8'));
   assert.equal(dump.accounts[0].email, 'st1@test.com'); assert.equal(dump.essays.length, 1);
@@ -179,7 +218,7 @@ try {
 
   // الشاشات على الجوال وبالوضع الفاتح
   await owner.page.setViewportSize(phone);
-  for (const t of ['grades', 'content', 'lectures', 'essays', 'ads', 'remind', 'people', 'accounts', 'settings', 'student']) { await owner.tab(t); await owner.shot(`phone-${t}`); }
+  for (const t of ['grades', 'content', 'lectures', 'essays', 'ads', 'remind', 'people', 'accounts', 'front', 'settings', 'student']) { await owner.tab(t); await owner.shot(`phone-${t}`); }
   await owner.act('toggle-theme'); await owner.tab('student'); await owner.shot('phone-student-light');
   await guest.page.setViewportSize({ width: 1200, height: 800 }); await guest.page.reload(); await guest.sees('الدخول'); await guest.shot('landing-desktop');
   await guest.act('book', '1'); await guest.act('book', '1'); await guest.page.waitForTimeout(1000); await guest.shot('landing-desktop-open');

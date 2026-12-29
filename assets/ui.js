@@ -1,17 +1,19 @@
 // الحالة المشتركة وعناصر الواجهة المتكررة.
 import { formatSize, html, safeUrl } from './core.js';
+import { defaultTexts } from './defaults.js';
 
 export const $ = id => document.getElementById(id);
 
 // app: بيانات من الخادم. ui: ما يكتبه المستخدم ويختاره.
 export const app = { ready: false, site: null, session: null, keys: {}, data: {} };
 export const ui = { tab: '', preview: false, register: { name: '', reminders: true }, answers: {}, sections: {}, lecture: null, ad: null,
-  person: null, grades: {}, remind: { session: '', text: null }, settings: null };
+  person: null, grades: {}, remind: { session: '', text: null }, settings: null, front: null, accountSearch: '' };
 
 export const isOwner = () => Boolean(app.session?.role?.owner);
 export const can = perm => Boolean(app.session?.role?.perms.includes(perm));
 export const isStaff = () => Boolean(app.session?.role);
 export const siteUrl = () => location.origin + location.pathname;
+export const texts = (site = app.site) => ({ ...defaultTexts, ...site?.texts });
 export const today = () => new Date().toLocaleDateString('en-CA');
 
 // ---------- الربط: data-bind="lecture.questions.0.text" يكتب في ui مباشرة ----------

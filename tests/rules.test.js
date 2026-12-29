@@ -130,14 +130,15 @@ test('كل صلاحية محصورة في عملها، ولا أحد غير ال
     await no(setDoc(doc(as(p), `roles/${p}@test.com`), { name: p, perms: ['content', 'grades'] }));
     await no(updateDoc(doc(as(p), 'config/program'), { portalOpen: false }));
     await no(updateDoc(doc(as(p), 'public/site'), { registrationOpen: false }));
-    await no(deleteDoc(doc(as(p), 'students/s1')));
+    await no(updateDoc(doc(as(p), 'public/site'), { texts: { title: 'x' }, logo: '' }));
+    await no(deleteDoc(doc(as(p), 'students/s1'))); await no(updateDoc(doc(as(p), 'students/s1'), { name: 'اسم آخر' }));
   }
   const ad = { title: 'ع', text: '', link: '', image: '', visible: true, order: 1, version: 1 };
   await ok(setDoc(doc(as('media'), 'ads/n'), ad)); await ok(updateDoc(doc(as('media'), 'public/site'), { ads: [{ id: 'n' }] }));
   await no(setDoc(doc(as('media'), 'ads/n'), { ...ad, link: 'javascript:alert(1)' }));
   await no(setDoc(doc(as('grades'), 'ads/n2'), ad)); await no(updateDoc(doc(as('media'), 'config/program'), { notice: { text: 'x' } }));
   await ok(updateDoc(doc(as('remind'), 'config/program'), { notice: { text: 'x', at: 1 } })); await ok(updateDoc(doc(as('remind'), 'config/program'), { notice: null }));
-  await ok(updateDoc(doc(as('grades'), 'students/s1'), { 'grades.q2': 80 })); await no(updateDoc(doc(as('grades'), 'students/s1'), { 'answers.L': {} }));
+  await ok(updateDoc(doc(as('grades'), 'students/s1'), { 'grades.q2': 80 })); await ok(updateDoc(doc(as('grades'), 'students/s1'), { grades: {} })); await no(updateDoc(doc(as('grades'), 'students/s1'), { 'answers.L': {} }));
   await ok(updateDoc(doc(as('content'), 'config/program'), { sections: [], lectures: {} })); await ok(setDoc(doc(as('content'), 'keys/L'), { answers: {} }));
   await no(getDocs(collection(as('content'), 'students')));
 });
@@ -146,6 +147,7 @@ test('المالك: كل شيء، ولا يُصنع مالك آخر', async () =
   const d = owner();
   for (const c of ['students', 'accounts', 'essays', 'lectures', 'keys', 'roles', 'ads', 'files']) await ok(getDocs(collection(d, c)));
   await ok(setDoc(doc(d, `roles/${OWNER}`), { name: 'م', perms: ['teach', 'content', 'grades', 'media', 'remind'], owner: true }));
+  await ok(updateDoc(doc(d, 'public/site'), { texts: { title: 'x' }, logo: '', hideBook: false })); await ok(updateDoc(doc(d, 'students/s1'), { name: 'اسم آخر' }));
   await no(setDoc(doc(d, 'roles/a@test.com'), { name: 'م', perms: [], owner: true }));
   await no(setDoc(doc(d, 'roles/A@test.com'), { name: 'م', perms: [] }));
   await ok(setDoc(doc(d, 'roles/a@test.com'), { name: 'م', perms: ['media'] }));
