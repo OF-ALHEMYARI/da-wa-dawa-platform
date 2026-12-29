@@ -30,6 +30,11 @@ export const input = (path, label, { type = 'text', placeholder = '', max = 300 
 export const area = (path, label, { rows = 3, max = 2000, placeholder = '' } = {}) => html`
   <div class="field"><label for="${path}">${label}</label>
     <textarea id="${path}" rows="${rows}" data-bind="${path}" maxlength="${max}" placeholder="${placeholder}">${getPath(path) ?? ''}</textarea></div>`;
+// زر عربي بدل زر المتصفح الذي يظهر بلغة الجهاز
+export const filePicker = (id, label, accept, change = '') => html`
+  <div class="field"><label for="${id}">${label}</label>
+    <label class="file-pick"><input type="file" class="sr-only" id="${id}" accept="${accept}" data-change="${change}">
+      <span class="btn btn-outline btn-sm">اختر ملفاً</span><span class="file-name muted">لم تختر ملفاً</span></label></div>`;
 // render: إعادة العرض بعد الاختيار
 export const select = (path, label, options, render = false) => html`
   <div class="field"><label for="${path}">${label}</label>
@@ -54,6 +59,7 @@ const ICONS = {
   manage: 'M4 7h9m5 0h2M4 17h2m5 0h9M15.5 9.3a2.3 2.3 0 1 0 0-4.6 2.3 2.3 0 0 0 0 4.6M8.5 19.3a2.3 2.3 0 1 0 0-4.6 2.3 2.3 0 0 0 0 4.6'
 };
 export const icon = name => html`<svg class="icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICONS[name]}"/></svg>`;
+export const loading = html`<p class="loading" role="status">جارٍ التحميل…</p>`;
 export const muted = text => html`<p class="muted">${text}</p>`;
 export const stat = (value, label) => html`<div class="stat-box"><div class="val">${value}</div><div class="lbl">${label}</div></div>`;
 

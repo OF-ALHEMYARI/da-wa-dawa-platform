@@ -1,7 +1,7 @@
 // التشغيل: العرض، الأحداث، والإجراءات.
 import * as api from './api.js';
 import { buildLecture, gradesCsv, html, lectureToForm, newContest, newLecture, newQuestion, clampPct, normalizeEmail, parseGrade, reminderText, safeUrl, TRACKS, upcomingSessions } from './core.js';
-import { $, app, can, getPath, isOwner, isStaff, saveAs, setPath, siteUrl, texts, toast, today, ui } from './ui.js';
+import { $, app, can, getPath, isOwner, isStaff, saveAs, setPath, siteUrl, texts, toast, today, ui, loading } from './ui.js';
 import { DEFAULT_LOGO } from './defaults.js';
 import { landingView, registerView, studentView, verifyView } from './views-public.js';
 import { answerKeys, blankPerson, contestRanking, frontDraft, LIVE, myGroups, myTabs, navView, PERMS, personFrom, presetPerms, requestAlert, requestList, subnavView } from './views-staff.js';
@@ -14,13 +14,13 @@ const FILE_LIMIT = 5e6;
 
 // ==================== العرض ====================
 function currentView() {
-  if (!app.ready) return html`<p class="center muted">جارٍ التحميل…</p>`;
+  if (!app.ready) return loading;
   if (app.error) return html`<section class="card narrow center"><h2>تعذر الاتصال</h2><p>${app.error}</p><div class="actions"><button type="button" class="btn" data-action="reload">إعادة المحاولة</button></div></section>`;
   if (!app.session) return landingView();
   if (app.session.unverified) return verifyView();
   if (isStaff()) {
     const tab = currentTab();
-    return tabNeeds(tab).every(n => app.data[n]) ? tab.view() : html`<p class="center muted">جارٍ التحميل…</p>`;
+    return tabNeeds(tab).every(n => app.data[n]) ? tab.view() : loading;
   }
   return app.session.student ? studentView(false) : registerView();
 }
@@ -32,11 +32,20 @@ const load = name => {
 const tabNeeds = tab => tab.needs?.() || [];
 const currentTab = () => myTabs().find(t => t.id === ui.tab) || myTabs()[0];
 
+// تظهر الصفحة بحركة خفيفة عند الانتقال إليها، لا عند كل تحديث فيها
+let lastPage = '';
+function markPage(view) {
+  const page = [app.ready, app.session?.user.uid, ui.tab, ui.auth.mode].join('|');
+  view.classList.toggle('enter', page !== lastPage);
+  lastPage = page;
+}
+
 function render() {
   const view = $('view');
   const openState = new Map([...view.querySelectorAll('details[id]')].map(d => [d.id, d.open]));
   const focusId = view.contains(document.activeElement) ? document.activeElement.id : '';
   view.innerHTML = String(currentView());
+  markPage(view);
 
   openState.forEach((open, id) => { const d = $(id); if (d) d.open = open; });
   view.querySelectorAll('[data-ring]').forEach(e => e.style.setProperty('--pct', `${e.dataset.ring}%`));
@@ -659,6 +668,7 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   const el = e.target;
+  if (el.type === 'file') el.parentElement.querySelector('.file-name').textContent = el.files[0]?.name || 'لم تختر ملفاً';
   if (el.dataset.change) run(() => changes[el.dataset.change](el));
   if (!el.dataset.bind) return;
   readBound(el);

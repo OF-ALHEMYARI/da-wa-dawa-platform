@@ -11,9 +11,9 @@ const SHOTS = new URL('./shots/', import.meta.url).pathname;
 mkdirSync(SHOTS, { recursive: true });
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.jpg': 'image/jpeg' };
 const server = http.createServer((req, res) => {
-  const path = req.url.split('?')[0].replace(/^\/$/, '/index.html');
+  const path = req.url.split('?')[0].replace('/da-wa-dawa-platform/', '/').replace(/^\/$/, '/index.html');
   let body;
-  try { body = readFileSync(new URL(`..${path}`, import.meta.url)); } catch { res.writeHead(404).end(); return; }
+  try { body = readFileSync(new URL(`..${path}`, import.meta.url)); } catch { res.writeHead(404, { 'content-type': 'text/html' }).end(readFileSync(new URL('../404.html', import.meta.url))); return; }
   if (path === '/index.html') body = String(body).replace('connect-src ', 'connect-src http://127.0.0.1:9099 http://127.0.0.1:8080 ');
   if (path.endsWith('firebase-config.js')) body = "export const firebaseConfig = { apiKey: 'demo', projectId: 'demo-dawa', emulators: true };";
   res.writeHead(200, { 'content-type': TYPES[extname(path)] || 'text/plain' }).end(body);
@@ -63,7 +63,8 @@ try {
   const guest = await person('guest', 'guest@test.com', 'زائر', phone);
   await guest.sees('تسجيل الدخول');
   assert.equal(await guest.page.isVisible('#nav'), false);
-  await guest.shot('landing-phone');
+  await guest.sees('محاور البرنامج'); assert.equal(await guest.page.locator('.topic').count(), 5);
+  await guest.shot('landing-phone'); await guest.act('toggle-theme'); await guest.shot('landing-light'); await guest.act('toggle-theme');
   for (let i = 0; i < 3; i++) { await guest.act('book', '1'); }
   assert.equal(await guest.page.locator('.sheet.turned').count(), 3);
   await guest.page.waitForTimeout(1000);
@@ -71,6 +72,15 @@ try {
 
   await guest.page.click('.site-footer a'); await guest.page.waitForSelector('.legal h1'); assert.equal(await guest.page.evaluate(() => document.fonts.ready.then(() => document.styleSheets.length)), 1);
   await guest.shot('privacy'); await guest.page.click('.legal .btn'); await guest.sees('تسجيل الدخول');
+
+  // ملف قديم في المتصفح بعد التحديث: تُجلب الملفات من جديد. وإن بقي الخلل ظهرت رسالة واضحة. والرابط الخاطئ له صفحة
+  const raw = await browser.newPage({ viewport: phone });
+  let stale = 1;
+  await raw.route('**/assets/core.js', route => (stale-- > 0 ? route.fulfill({ contentType: 'text/javascript', body: 'export const old = 1;' }) : route.continue()));
+  await raw.goto('http://localhost:5055/'); await raw.waitForSelector('.topic', { timeout: 8000 });
+  stale = 99; await raw.reload(); await raw.waitForSelector('text=تعذر فتح المنصة', { timeout: 8000 });
+  stale = 0; await raw.click('#view button'); await raw.waitForSelector('.topic', { timeout: 8000 });
+  await raw.goto('http://localhost:5055/da-wa-dawa-platform/x/y'); await raw.waitForSelector('text=الصفحة غير موجودة'); await raw.screenshot({ path: `${SHOTS}phone-404.png` }); await raw.close();
 
   // المالك: التهيئة عند أول دخول
   const owner = await person('owner', 'owner@test.com', 'عمر');

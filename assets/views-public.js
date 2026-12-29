@@ -36,7 +36,14 @@ export function heroView(site, preview = false) {
       ${!site?.hideBook && bookView(site?.outline || defaultOutline, t)}
     </section>`;
 }
-export const landingView = () => (ui.auth.mode ? authView() : html`${heroView(app.site)}${adsView()}`);
+// محاور البرنامج: عناوين الأقسام الظاهرة، من «المحتوى» ثم «الأقسام»
+export function topicsView(site) {
+  const titles = site?.outline || defaultOutline;
+  const heading = texts(site).topics;
+  return heading && titles.length > 0 && html`<section class="topics"><h2>${heading}</h2>
+    <ol class="topic-list">${titles.map((title, i) => html`<li class="topic" data-tilt><span class="section-number">${i + 1}</span><strong>${title}</strong></li>`)}</ol></section>`;
+}
+export const landingView = () => (ui.auth.mode ? authView() : html`${heroView(app.site)}${adsView()}${topicsView(app.site)}`);
 
 // ==================== الدخول ====================
 const googleButton = html`<button type="button" class="btn btn-google" data-action="sign-in">${GOOGLE} المتابعة بحساب Google</button>`;
