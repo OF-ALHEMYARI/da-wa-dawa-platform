@@ -5,6 +5,7 @@ import { heroView } from './views-public.js';
 import { app, area, button, can, check, fileButton, input, isOwner, isStaff, lectureCard, muted, pill, select, siteUrl, stat, texts, today, ui } from './ui.js';
 
 export const PERMS = [
+  ['admin', 'صلاحيات كاملة', 'كل ما يأتي، ومعه الواجهة والإعدادات. ويطلب إضافة أشخاص، ولا يُضافون قبل موافقة المالك. لا تشمل حسابات الطلاب ولا سحب قاعدة البيانات'],
   ['content', 'إدارة المحتوى', 'المساران الحضوري والأونلاين والأقسام، مع النشر والإظهار والإخفاء'],
   ['grades', 'الدرجات', 'الصدارة واعتماد درجات الطلاب'],
   ['teach', 'شيخ', 'إضافة المحاضرات الحضورية وتصحيح الإجابات بلا أسماء'],
@@ -21,10 +22,10 @@ export const TABS = [
   { id: 'essays', label: 'التصحيح', perm: 'teach', needs: ['lectures', 'essays'], view: essaysView },
   { id: 'ads', label: 'الإعلانات', perm: 'media', needs: ['ads'], view: adsTabView },
   { id: 'remind', label: 'التذكير', perm: 'remind', needs: [], ownerNeeds: ['students', 'accounts'], view: remindView },
-  { id: 'people', label: 'الصلاحيات', owner: true, needs: ['roles'], view: peopleView },
+  { id: 'people', label: 'الصلاحيات', perm: 'admin', needs: ['requests'], ownerNeeds: ['roles'], view: peopleView },
   { id: 'accounts', label: 'الحسابات', owner: true, needs: ['lectures', 'students', 'accounts'], view: accountsView },
-  { id: 'front', label: 'الواجهة', owner: true, needs: [], view: frontView },
-  { id: 'settings', label: 'الإعدادات', owner: true, needs: [], view: settingsView }
+  { id: 'front', label: 'الواجهة', perm: 'admin', needs: [], view: frontView },
+  { id: 'settings', label: 'الإعدادات', perm: 'admin', needs: [], view: settingsView }
 ];
 export const myTabs = () => (isStaff() ? TABS.filter(t => (t.owner ? isOwner() : can(t.perm) || can(t.orPerm))) : []);
 
@@ -277,21 +278,49 @@ export const LIVE = [
 ];
 
 // ==================== المالك ====================
+// المالك يمنح الصلاحيات ويزيلها. صاحب الصلاحيات الكاملة يرسل طلباً لا أثر له حتى يوافق المالك
+const permPills = perms => PERMS.filter(([id]) => perms.includes(id)).map(([, label]) => html`${pill('open', label)} `);
+const REQUEST_STATES = { pending: ['pending', 'ينتظر موافقة المالك'], approved: ['open', 'وافق المالك'], rejected: ['locked', 'لم يوافق المالك'] };
+
 function peopleView() {
   const person = ui.person ??= { email: '', name: '', editing: false, perms: {} };
   return html`
+    <div id="requestList">${requestList()}</div>
     <section class="card"><h2>${person.editing ? 'تعديل الصلاحيات' : 'إضافة شخص'}</h2>
-      ${person.editing ? html`<p><strong>${person.name}</strong><br><bdi class="muted">${person.email}</bdi></p>` : html`<div class="grid-2">${input('person.name', 'الاسم')}${input('person.email', 'إيميل حسابه في Google', { type: 'email' })}</div>`}
+      ${!isOwner() && muted('يصل طلبك إلى المالك، ولا تعمل الصلاحيات قبل موافقته. الإبقاء على الشخص أو إزالته للمالك وحده.')}
+      ${person.editing ? html`<p><strong>${person.name}</strong><br><bdi class="muted">${person.email}</bdi></p>` : html`<div class="grid-2">${input('person.name', 'الاسم', { max: 100 })}${input('person.email', 'إيميل حسابه في Google', { type: 'email', max: 200 })}</div>`}
       <h3>ما الذي يستطيع فعله؟</h3>
-      ${PERMS.map(([id, label, hint]) => check(`person.perms.${id}`, label, hint))}
-      <div class="actions">${button('save-person', 'حفظ')}${person.editing && button('cancel-person', 'إلغاء', { kind: 'outline' })}</div>
+      ${PERMS.filter(([id]) => id === 'admin' || !person.perms.admin).map(([id, label, hint]) => check(`person.perms.${id}`, label, hint, id === 'admin'))}
+      <div class="actions">${button('save-person', isOwner() ? 'حفظ' : 'إرسال إلى المالك للموافقة')}${person.editing && button('cancel-person', 'إلغاء', { kind: 'outline' })}</div>
     </section>
-    <section class="card"><h2>المصرح لهم</h2>
+    ${isOwner() && html`<section class="card"><h2>المصرح لهم</h2>
       ${data().roles.map(r => html`<div class="list-row"><div class="grow"><strong>${r.name}</strong><br><bdi class="muted">${r.id}</bdi><br>
-        ${r.owner ? pill('info', 'المالك: كل الصلاحيات') : PERMS.filter(([id]) => r.perms.includes(id)).map(([, label]) => html`${pill('open', label)} `)}</div>
+        ${r.owner ? pill('info', 'المالك: كل الصلاحيات') : permPills(r.perms)}${r.by && html`<br><small class="muted">أضافه ${personName(r.by)} بموافقتك</small>`}</div>
         ${!r.owner && html`<div class="actions">${button('edit-person', 'تعديل', { id: r.id, small: true, kind: 'outline' })}${button('delete-person', 'إزالة', { id: r.id, small: true, kind: 'danger' })}</div>`}</div>`)}
-    </section>`;
+    </section>`}`;
 }
+const personName = email => data().roles?.find(r => r.id === email)?.name || email;
+
+export function requestList() {
+  const list = data().requests;
+  if (!isOwner()) {
+    return list.length > 0 && html`<section class="card"><div class="row-between"><h2>طلباتي</h2>${button('refresh', 'تحديث', { small: true, kind: 'outline' })}</div>
+      ${list.map(r => html`<div class="list-row"><div class="grow"><strong>${r.name}</strong><br><bdi class="muted">${r.email}</bdi><br>${permPills(r.perms)}</div>${pill(...REQUEST_STATES[r.status])}</div>`)}</section>`;
+  }
+  return list.length > 0 && html`<section class="notice-card"><h2>طلبات تنتظر موافقتك (${list.length})</h2>
+    ${list.map(r => {
+      const now = data().roles?.find(x => x.id === r.email);
+      return html`<div class="q-block"><strong>${r.name}</strong><br><bdi class="muted">${r.email}</bdi>
+        <p>يطلب إضافته: <strong>${personName(r.by)}</strong> <bdi class="muted">${r.by}</bdi></p>
+        <p>الصلاحيات المطلوبة: ${permPills(r.perms)}</p>
+        ${now && html`<p class="notice notice-warn">هذا الشخص مضاف من قبل، وصلاحياته الآن: ${now.owner ? 'المالك' : permPills(now.perms)}. الموافقة تستبدلها.</p>`}
+        <div class="actions">${button('approve-request', 'موافقة', { id: r.id })}${button('reject-request', 'رفض', { id: r.id, kind: 'danger' })}</div></div>`;
+    })}</section>`;
+}
+// إشعار المالك في كل صفحات اللوحة
+export const requestAlert = () => isOwner() && data().requests?.length > 0 && ui.tab !== 'people' && html`
+  <section class="notice-card row-between"><div><strong>لديك ${data().requests.length === 1 ? 'طلب إضافة شخص' : `${data().requests.length} طلبات إضافة أشخاص`}</strong>
+    <p>${data().requests.map(r => r.name).slice(0, 3).join('، ')}: لا تعمل الصلاحيات قبل موافقتك.</p></div>${button('review-requests', 'مراجعة', { small: true })}</section>`;
 
 const LIST_LIMIT = 100;
 function accountsView() {

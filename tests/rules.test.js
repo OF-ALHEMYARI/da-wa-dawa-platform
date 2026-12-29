@@ -2,7 +2,7 @@
 import test, { after, before, beforeEach } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
-import { collection, deleteDoc, doc, getDoc, getDocs, serverTimestamp, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
 
 let env;
 const OWNER = 'owner@test.com';
@@ -31,7 +31,7 @@ beforeEach(async () => {
     await put('ads/on', { visible: true }); await put('ads/off', { visible: false });
     await put('students/s1', blank); await put('accounts/s1', { email: 's1@test.com', reminders: true });
     await put('students/s2', blank); await put('accounts/s2', { email: 's2@test.com', reminders: true });
-    for (const p of ['teach', 'content', 'grades', 'media', 'remind']) await put(`roles/${p}@test.com`, { name: p, perms: [p] });
+    for (const p of ['admin', 'teach', 'content', 'grades', 'media', 'remind']) await put(`roles/${p}@test.com`, { name: p, perms: [p] });
   });
 });
 const submit = (db, uid, { lecture = 'L', answers = { q1: 0 }, essayId = 'e1', extra = {}, essay = {} } = {}) => {
@@ -152,4 +152,41 @@ test('المالك: كل شيء، ولا يُصنع مالك آخر', async () =
   await no(setDoc(doc(d, 'roles/A@test.com'), { name: 'م', perms: [] }));
   await ok(setDoc(doc(d, 'roles/a@test.com'), { name: 'م', perms: ['media'] }));
   await no(getDocs(collection(user('fake', OWNER, false), 'accounts'))); // إيميل غير موثق
+});
+
+const request = (by, extra = {}) => ({ name: 'خالد', email: 'new@test.com', perms: ['teach'], by, status: 'pending', at: serverTimestamp(), ...extra });
+
+test('الصلاحيات الكاملة: كل الإدارة، بلا حسابات ولا منح صلاحيات ولا إزالة', async () => {
+  const d = user('admin');
+  for (const c of ['students', 'essays', 'lectures', 'keys', 'ads']) await ok(getDocs(collection(d, c)));
+  await ok(updateDoc(doc(d, 'public/site'), { registrationOpen: false, texts: { title: 'x' }, logo: '', hideBook: true }));
+  await ok(updateDoc(doc(d, 'config/program'), { portalOpen: false, whatsappUrl: '' }));
+  await ok(updateDoc(doc(d, 'config/program'), { sections: [], lectures: {} })); await ok(updateDoc(doc(d, 'config/program'), { notice: null }));
+  for (const c of ['accounts', 'roles', 'files', 'requests']) await no(getDocs(collection(d, c)));
+  await no(getDoc(doc(d, 'accounts/s1'))); await no(deleteDoc(doc(d, 'students/s1'))); await no(updateDoc(doc(d, 'students/s1'), { active: false }));
+  await no(setDoc(doc(d, 'roles/new@test.com'), { name: 'x', perms: ['teach'] })); await no(deleteDoc(doc(d, 'roles/teach@test.com')));
+  await no(setDoc(doc(d, 'roles/admin@test.com'), { name: 'x', perms: ['admin'], owner: true }));
+});
+
+test('طلب إضافة شخص: لا أثر له قبل موافقة المالك، ولا يغيّره صاحبه', async () => {
+  const d = user('admin');
+  await ok(setDoc(doc(d, 'requests/r1'), request('admin@test.com')));
+  await no(getDocs(collection(user('new'), 'essays'))); // لم يوافق المالك بعد
+  await ok(getDocs(query(collection(d, 'requests'), where('by', '==', 'admin@test.com'))));
+  await no(updateDoc(doc(d, 'requests/r1'), { status: 'approved' })); await no(updateDoc(doc(d, 'requests/r1'), { perms: ['admin'] })); await no(deleteDoc(doc(d, 'requests/r1')));
+  for (const bad of [{ status: 'approved' }, { by: 'teach@test.com' }, { perms: ['owner'] }, { perms: [] }, { email: 'New@test.com' }, { email: 'a/b@test.com' }, { extra: 1 }]) {
+    await no(setDoc(doc(d, 'requests/bad'), request('admin@test.com', bad)));
+  }
+  for (const p of ['teach', 'content', 'grades', 'media', 'remind']) {
+    await no(setDoc(doc(user(p), 'requests/x'), request(`${p}@test.com`))); await no(getDoc(doc(user(p), 'requests/r1')));
+  }
+  await ok(getDocs(query(collection(owner(), 'requests'), where('status', '==', 'pending'))));
+  await no(updateDoc(doc(owner(), 'requests/r1'), { perms: ['admin'] }));
+  const o = owner(), b = writeBatch(o);
+  b.set(doc(o, 'roles/new@test.com'), { name: 'خالد', perms: ['teach'], by: 'admin@test.com' });
+  b.update(doc(o, 'requests/r1'), { status: 'approved' });
+  await ok(b.commit());
+  await ok(getDocs(collection(user('new'), 'essays')));
+  await no(deleteDoc(doc(d, 'roles/new@test.com'))); await ok(deleteDoc(doc(owner(), 'roles/new@test.com')));
+  await no(getDocs(collection(user('new'), 'essays')));
 });

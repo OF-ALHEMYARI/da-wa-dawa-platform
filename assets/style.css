@@ -407,8 +407,9 @@ details[open] > summary::after { transform: rotate(180deg); }
 .question legend + * { clear: both; }
 
 /* ==================== لوحة الإدارة ==================== */
-.nav-tabs { justify-content: safe center; overflow-x: auto; }
+.nav-tabs { flex-wrap: wrap; }
 .nav-btn { flex-shrink: 0; }
+#alerts { max-width: 1280px; margin: 0 auto; }
 .logo-row { display: flex; align-items: center; gap: 14px; margin-top: 10px; }
 #frontPreview .hero-title { color: var(--text); }
 .preview-brand { display: flex; align-items: center; gap: 14px; }

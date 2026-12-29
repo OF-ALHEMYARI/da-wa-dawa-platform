@@ -15,8 +15,12 @@ service cloud.firestore {
     function rolePath() { return /databases/$(db)/documents/roles/$(email()); }
     function isStaff() { return isOwner() || (signedIn() && exists(rolePath())); }
     // الصلاحيات: teach (شيخ) content (المحتوى) grades (الدرجات) media (الإعلانات) remind (التذكير)
+    // admin (صلاحيات كاملة): كل ما سبق مع الواجهة والإعدادات وطلب إضافة أشخاص. لا تشمل الحسابات ولا منح الصلاحيات
     function can(perm) {
-      return isOwner() || (signedIn() && exists(rolePath()) && get(rolePath()).data.perms.hasAny([perm]));
+      return isOwner() || (signedIn() && exists(rolePath()) && get(rolePath()).data.perms.hasAny([perm, 'admin']));
+    }
+    function validPerms(p) {
+      return p is list && p.toSet().hasOnly(['admin', 'teach', 'content', 'grades', 'media', 'remind']);
     }
     function isUser(uid) { return signedIn() && request.auth.uid == uid; }
     function studentPath(uid) { return /databases/$(db)/documents/students/$(uid); }
@@ -28,6 +32,7 @@ service cloud.firestore {
       allow get: if true;
       allow create: if isOwner();
       allow update: if isOwner()
+        || (can('admin') && changed().hasOnly(['registrationOpen', 'texts', 'logo', 'hideBook']))
         || (can('media') && changed().hasOnly(['ads']) && request.resource.data.ads.size() <= 8)
         || (can('content') && changed().hasOnly(['outline']));
     }
@@ -46,9 +51,23 @@ service cloud.firestore {
       allow get: if signedIn() && email() == mail || isOwner();
       allow list, delete: if isOwner();
       allow create, update: if isOwner() && mail == mail.lower()
-        && request.resource.data.keys().hasOnly(['name', 'perms', 'owner'])
+        && request.resource.data.keys().hasOnly(['name', 'perms', 'owner', 'by'])
         && (!('owner' in request.resource.data) || mail == email())
-        && request.resource.data.perms.toSet().hasOnly(['teach', 'content', 'grades', 'media', 'remind']);
+        && validPerms(request.resource.data.perms);
+    }
+    // طلب إضافة شخص من صاحب الصلاحيات الكاملة: لا أثر له حتى يوافق المالك، ولا يستطيع صاحبه تعديله ولا حذفه
+    match /requests/{id} {
+      allow read: if isOwner() || (can('admin') && resource.data.by == email());
+      allow create: if can('admin')
+        && request.resource.data.keys().hasOnly(['name', 'email', 'perms', 'by', 'status', 'at'])
+        && request.resource.data.by == email() && request.resource.data.status == 'pending'
+        && request.resource.data.at == request.time
+        && text(request.resource.data.name, 100) && request.resource.data.name.size() > 0
+        && text(request.resource.data.email, 200) && request.resource.data.email.matches('[^@/ ]+@[^@/ ]+[.][^@/ ]+')
+        && request.resource.data.email == request.resource.data.email.lower()
+        && validPerms(request.resource.data.perms) && request.resource.data.perms.size() > 0;
+      allow update: if isOwner() && changed().hasOnly(['status']) && request.resource.data.status in ['approved', 'rejected'];
+      allow delete: if isOwner();
     }
 
     // ---------- المحتوى ----------
@@ -61,6 +80,7 @@ service cloud.firestore {
       allow get: if signedIn() && (resource.data.portalOpen == true || isStaff());
       allow create: if isOwner();
       allow update: if isOwner()
+        || (can('admin') && changed().hasOnly(['portalOpen', 'whatsappUrl']))
         || (can('content') && changed().hasOnly(['sections', 'lectures']))
         || (can('remind') && changed().hasOnly(['notice'])
             && (request.resource.data.notice == null || text(request.resource.data.notice.text, 1000)));
