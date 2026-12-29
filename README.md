@@ -4,11 +4,14 @@
 
 ---
 
-## محتويات الحزمة
-- `index.html`: التطبيق الكامل (واجهة واحدة متكاملة تعمل مباشرة في المتصفح مع حفظ تلقائي عبر `localStorage`).
-- `da_wa_dawa_platform.ipynb`: دفتر **Google Colab** جاهز لتشغيل ومعاينة المنصة وتوليد الملفات وتنزيلها.
-- `README.md`: التوثيق الشامل للمشروع وطريقة التشغيل والنشر.
-- `HANDOFF_ENGINEER.md`: دليل التسليم التقني للمهندس (بنية البيانات، معادلات الحساب، وخارطة التحويل إلى Backend حقيقي).
+## محتويات المستودع
+- `index.html`: صفحة المنصة.
+- `assets/`: التنسيق (`style.css`)، الواجهة (`app.js`)، الحساب والتحقق (`core.js`)، البيانات التجريبية (`data.js`)، الشعار وخط Cairo.
+- `tests/`: اختبارات الحساب والتحقق، وتعمل بالأمر `node --test tests/*.test.js`.
+- `HANDOFF_ENGINEER.md`: دليل التسليم التقني.
+- `da_wa_dawa_platform.ipynb` وملفات `.zip`: نسخ أقدم للأرشيف، ولا تشمل إصلاحات هذه النسخة.
+
+> **حدود هذه النسخة:** البيانات محفوظة في متصفح كل مستخدم فقط ولا تنتقل بين الأجهزة، ولا يوجد تسجيل دخول. الاستخدام الفعلي يحتاج حسابات وقاعدة بيانات مشتركة.
 
 ---
 
@@ -48,13 +51,5 @@ python3 -m http.server 8000
 
 ---
 
-## النشر المجاني على GitHub Pages
-```bash
-git init
-git add index.html README.md da_wa_dawa_platform.ipynb HANDOFF_ENGINEER.md
-git commit -m "Initial release: Al-Da wa Al-Dawa Interactive Platform"
-git branch -M main
-git remote add origin https://github.com/YOUR_USERNAME/da-wa-dawa-platform.git
-git push -u origin main
-```
-بعد الرفع: اذهب إلى `Settings > Pages` في المستودع، واختر فرع `main` والمجلد الجذري `/` ثم احفظ، وسيعمل الموقع مباشرة على رابط عام.
+## النشر
+الموقع منشور عبر GitHub Pages من الفرع `main`، وأي دمج فيه يحدّث الموقع.
