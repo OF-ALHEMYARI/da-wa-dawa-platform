@@ -1,8 +1,8 @@
 // لوحة الإدارة. كل شخص يرى التبويبات التي منحه المالك صلاحيتها، والقواعد في firestore.rules تفرض ذلك.
 import { formatDate, gmailLinks, hasContent, html, rankStudents, reminderText, searchKey, studentMetrics, upcomingSessions, whatsappLink } from './core.js';
 import { DEFAULT_LOGO } from './defaults.js';
-import { heroView } from './views-public.js';
-import { app, area, button, can, check, fileButton, input, isOwner, isStaff, lectureCard, muted, pill, select, siteUrl, stat, texts, today, ui } from './ui.js';
+import { heroView, studentView } from './views-public.js';
+import { app, area, button, can, check, fileButton, icon, input, isOwner, isStaff, lectureCard, muted, pill, select, siteUrl, stat, texts, today, ui } from './ui.js';
 
 export const PERMS = [
   ['admin', 'صلاحيات كاملة', 'كل ما يأتي، ومعه الواجهة والإعدادات. ويطلب إضافة أشخاص، ولا يُضافون قبل موافقة المالك. لا تشمل حسابات الطلاب ولا سحب قاعدة البيانات'],
@@ -13,21 +13,43 @@ export const PERMS = [
   ['remind', 'التذكير', 'نشر التنبيهات وإرسالها بواتساب']
 ];
 
-// needs: ما يجب تحميله قبل عرض التبويب
-export const TABS = [
-  { id: 'grades', label: 'الدرجات', perm: 'grades', needs: ['lectures', 'students', 'essays'], view: gradesView },
-  { id: 'inperson', label: 'المسار الحضوري', perm: 'content', orPerm: 'teach', needs: ['plan', 'lectures'], view: inPersonView },
-  { id: 'online', label: 'المسار الأونلاين', perm: 'content', needs: ['plan', 'lectures'], view: onlineView },
-  { id: 'sections', label: 'الأقسام', perm: 'content', needs: ['plan', 'lectures'], view: sectionsView },
-  { id: 'essays', label: 'التصحيح', perm: 'teach', needs: ['lectures', 'essays'], view: essaysView },
-  { id: 'ads', label: 'الإعلانات', perm: 'media', needs: ['ads'], view: adsTabView },
-  { id: 'remind', label: 'التذكير', perm: 'remind', needs: [], ownerNeeds: ['students', 'accounts'], view: remindView },
-  { id: 'people', label: 'الصلاحيات', perm: 'admin', needs: ['requests'], ownerNeeds: ['roles'], view: peopleView },
-  { id: 'accounts', label: 'الحسابات', owner: true, needs: ['lectures', 'students', 'accounts'], view: accountsView },
-  { id: 'front', label: 'الواجهة', perm: 'admin', needs: [], view: frontView },
-  { id: 'settings', label: 'الإعدادات', perm: 'admin', needs: [], view: settingsView }
+// أقسام اللوحة، وفي كل قسم صفحات قليلة. يرى الشخص ما تسمح به صلاحيته فقط
+const GROUPS = [
+  { id: 'home', label: 'الرئيسية' },
+  { id: 'content', label: 'المحتوى' },
+  { id: 'students', label: 'الطلاب' },
+  { id: 'reach', label: 'التواصل' },
+  { id: 'manage', label: 'الإدارة' }
 ];
-export const myTabs = () => (isStaff() ? TABS.filter(t => (t.owner ? isOwner() : can(t.perm) || can(t.orPerm))) : []);
+// perms: تكفي واحدة منها. needs: ما يجب تحميله قبل عرض الصفحة
+const TABS = [
+  { id: 'home', group: 'home', label: 'نظرة عامة', needs: homeNeeds, view: homeView },
+  { id: 'student', group: 'home', label: () => (app.session.student ? 'صفحتي' : 'معاينة الطالب'), view: () => studentView(!app.session.student) },
+  { id: 'inperson', group: 'content', label: 'المسار الحضوري', perms: ['content', 'teach'], needs: () => ['plan', 'lectures'], view: inPersonView },
+  { id: 'online', group: 'content', label: 'المسار الأونلاين', perms: ['content'], needs: () => ['plan', 'lectures'], view: onlineView },
+  { id: 'sections', group: 'content', label: 'الأقسام', perms: ['content'], needs: () => ['plan', 'lectures'], view: sectionsView },
+  { id: 'grades', group: 'students', label: 'الترتيب', perms: ['grades'], needs: () => ['lectures', 'students'], view: gradesView },
+  { id: 'essays', group: 'students', label: 'التصحيح', perms: ['teach', 'grades'], needs: () => ['lectures', 'essays', ...(can('grades') ? ['students'] : [])], view: essaysView },
+  { id: 'accounts', group: 'students', label: 'الحسابات', owner: true, needs: () => ['lectures', 'students', 'accounts'], view: accountsView },
+  { id: 'ads', group: 'reach', label: 'الإعلانات', perms: ['media'], needs: () => ['ads'], view: adsTabView },
+  { id: 'remind', group: 'reach', label: 'التذكير', perms: ['remind'], needs: () => (isOwner() ? ['students', 'accounts'] : []), view: remindView },
+  { id: 'front', group: 'manage', label: 'الواجهة', perms: ['admin'], view: frontView },
+  { id: 'people', group: 'manage', label: 'الصلاحيات', perms: ['admin'], needs: () => ['requests', ...(isOwner() ? ['roles'] : [])], view: peopleView },
+  { id: 'settings', group: 'manage', label: 'الإعدادات', perms: ['admin'], view: settingsView }
+];
+export const myTabs = () => (isStaff() ? TABS.filter(t => (t.owner ? isOwner() : !t.perms || t.perms.some(can))) : []);
+export const myGroups = () => GROUPS.map(g => ({ ...g, tabs: myTabs().filter(t => t.group === g.id) })).filter(g => g.tabs.length);
+
+const badge = n => n > 0 && html` <span class="badge" aria-label="طلبات تنتظر موافقتك">${n}</span>`;
+const waitingRequests = tab => (isOwner() && (tab === 'people' || tab === 'manage') ? data().requests?.length || 0 : 0);
+export const navView = () => myGroups().map(g => {
+  const active = g.tabs.some(t => t.id === ui.tab);
+  return html`<button type="button" class="nav-btn ${active ? 'active' : ''}" data-action="group" data-id="${g.id}" ${active && html`aria-current="true"`}>${icon(g.id)}<span>${g.label}</span>${badge(waitingRequests(g.id))}</button>`;
+});
+export function subnavView() {
+  const tabs = myGroups().find(g => g.tabs.some(t => t.id === ui.tab))?.tabs || [];
+  return tabs.length > 1 && html`<div class="segments">${tabs.map(t => html`<button type="button" class="segment ${t.id === ui.tab ? 'active' : ''}" data-action="tab" data-id="${t.id}" ${t.id === ui.tab && html`aria-current="page"`}>${typeof t.label === 'function' ? t.label() : t.label}${badge(waitingRequests(t.id))}</button>`)}</div>`;
+}
 
 const data = () => app.data;
 const lecturesById = () => new Map(data().lectures.map(l => [l.id, l]));
@@ -38,25 +60,49 @@ const essayOwner = essay => data().students.find(s => s.essays[essay.questionId]
 const table = (label, head, rows) => html`<div class="table-wrap" tabindex="0" role="region" aria-label="${label}"><table>
   <thead><tr>${head.map(h => html`<th>${h}</th>`)}</tr></thead><tbody>${rows}</tbody></table></div>`;
 
-// ==================== الدرجات ====================
+// ==================== الرئيسية ====================
+function homeNeeds() {
+  return [...(can('content') || can('teach') || can('grades') ? ['lectures'] : []), ...(can('teach') || can('grades') ? ['essays'] : []),
+    ...(can('grades') ? ['students'] : []), ...(isOwner() ? ['requests'] : [])];
+}
+const gradedEssays = () => data().essays.filter(e => e.status === 'graded' && essayOwner(e));
+
+function homeView() {
+  const { program, session } = app;
+  const tasks = [
+    isOwner() && [data().requests.length, 'طلبات إضافة أشخاص تنتظر موافقتك', 'people'],
+    can('grades') && [gradedEssays().length, 'درجات تنتظر اعتمادك', 'essays'],
+    can('teach') && [data().essays.filter(e => e.status === 'pending').length, 'إجابات تنتظر التصحيح', 'essays'],
+    can('content') && [data().lectures.filter(l => !l.published).length, 'محاضرات تنتظر النشر', 'inperson']
+  ].filter(t => t && t[0] > 0);
+  const next = upcomingSessions(program, today())[0];
+  const ranked = can('grades') && rankStudents(program, answerKeys(), data().students);
+  return html`
+    <section class="card"><h2>أهلاً ${session.role.name}</h2>
+      ${tasks.length === 0 && muted('لا شيء ينتظرك الآن.')}
+      ${tasks.map(([n, text, tab]) => html`<div class="list-row"><span class="section-number">${n}</span><span class="grow">${text}</span>${button('tab', 'فتح', { id: tab, small: true })}</div>`)}</section>
+    ${ranked && html`<div class="grid-3">
+      ${stat(ranked.length, 'الطلاب')}
+      ${stat(`${ranked.length ? Math.round(ranked.reduce((a, s) => a + s.overallPct, 0) / ranked.length) : 0}%`, 'متوسط الإنجاز')}
+      ${stat(Object.keys(program.lectures).length, 'المحاضرات المنشورة')}</div>`}
+    <div class="grid-2">
+      <section class="card"><h2>الموعد القادم</h2>
+        ${next ? html`<p><strong>${next.title}</strong><br><small class="muted">${next.kind === 'online' ? 'أونلاين' : 'حضوري'}، ${formatDate(next.date, next.time)}</small></p>` : muted('لا توجد مواعيد قادمة.')}
+        ${next && can('remind') && html`<div class="actions">${button('tab', 'إرسال تذكير', { id: 'remind', small: true })}</div>`}</section>
+      ${can('admin') && html`<section class="card"><h2>حالة المنصة</h2>
+        <div class="list-row"><span class="grow">التسجيل</span>${app.site.registrationOpen ? pill('open', 'مفتوح') : pill('locked', 'مغلق')}</div>
+        <div class="list-row"><span class="grow">صفحة الطلاب</span>${program.portalOpen ? pill('open', 'ظاهرة') : pill('locked', 'مخفية')}</div>
+        <div class="actions">${button('tab', 'تغيير', { id: 'settings', small: true, kind: 'outline' })}</div></section>`}
+    </div>`;
+}
+
+// ==================== الترتيب ====================
 function gradesView() {
   const { program } = app;
   const ranked = rankStudents(program, answerKeys(), data().students);
-  const graded = data().essays.filter(e => e.status === 'graded' && essayOwner(e));
   const medals = { 1: '🥇 الأول', 2: '🥈 الثاني', 3: '🥉 الثالث' };
   const podium = ranked.filter(s => s.rank <= 3 && s.overallPct > 0).slice(0, 3);
   return html`
-    <div class="grid-3">
-      ${stat(ranked.length, 'الطلاب')}
-      ${stat(Object.keys(program.lectures).length, 'المحاضرات المنشورة')}
-      ${stat(data().essays.filter(e => e.status === 'pending').length, 'إجابات تنتظر الشيخ')}
-    </div>
-    ${graded.length > 0 && html`<section class="card"><h2>درجات تنتظر اعتمادك (${graded.length})</h2>
-      ${graded.map(e => html`<div class="q-block">
-        <div class="row-between"><strong>${essayOwner(e).name}</strong><strong class="accent">${e.score}%</strong></div>
-        <p class="muted">${questionOf(e)?.text}</p><p class="answer">${e.text}</p>
-        <div class="actions">${button('approve-essay', 'اعتماد', { id: e.id, small: true })}${button('return-essay', 'إعادة إلى الشيخ', { id: e.id, small: true, kind: 'outline' })}</div>
-      </div>`)}</section>`}
     <section class="card">
       <div class="row-between"><h2>لوحة الصدارة</h2><div class="actions">${button('refresh', 'تحديث', { small: true, kind: 'outline' })}
         ${isOwner() && button('export-csv', 'تصدير إلى Excel', { small: true, kind: 'outline' })}</div></div>
@@ -64,23 +110,6 @@ function gradesView() {
         <div class="podium">${podium.map(s => html`<div class="podium-card rank-${s.rank}" data-tilt><div class="medal">${medals[s.rank]}</div><h3>${s.name}</h3><div class="podium-score">${s.overallPct}%</div></div>`)}</div>
         ${table('درجات الطلاب', ['المركز', 'الطالب', ...program.sections.map((_, i) => `القسم ${i + 1}`), 'العامة'], ranked.map(s => html`
           <tr><td>${s.rank}</td><td><strong>${s.name}</strong></td>${s.breakdown.map(b => html`<td title="حضوري ${b.inPersonPct}% / أونلاين ${b.onlinePct}%">${b.sectionTotalPct}%</td>`)}<td><strong class="accent">${s.overallPct}%</strong></td></tr>`))}`}
-    </section>
-    <section class="card"><h2>إجابات كل سؤال</h2>
-      ${Object.values(program.lectures).length === 0 && muted('لا توجد محاضرات منشورة بعد.')}
-      ${Object.values(program.lectures).map(lec => lec.questions.map((q, i) => {
-        const full = lecturesById().get(lec.id)?.questions.find(x => x.id === q.id);
-        const answered = data().students.filter(s => s.answers[lec.id]);
-        return html`<details class="q-block" id="ins_${q.id}"><summary><span class="grow">${lec.title}<br><small>س${i + 1}: ${q.text}</small></span><small class="muted">${answered.length} إجابة</small></summary>
-          ${q.type === 'mcq' && html`<p class="accent">الصحيح: ${full?.options[full.correctIndex]}</p>`}
-          ${answered.length > 0 && (q.type === 'mcq'
-            ? table('إجابات السؤال', ['الطالب', 'الإجابة'], answered.map(s => html`<tr><td>${s.name}</td><td class="answer-cell">${q.options[s.answers[lec.id][q.id]]}</td></tr>`))
-            : table('إجابات السؤال', ['الطالب', 'الإجابة', 'الدرجة'], answered.map(s => {
-              const e = data().essays.find(x => x.id === s.essays[q.id]);
-              return html`<tr><td>${s.name}</td><td class="answer-cell">${e?.text}</td><td>${e?.status === 'approved'
-                ? html`<strong>${s.grades[q.id]}%</strong><br>${button('return-essay', 'إعادة التصحيح', { id: e.id, small: true, kind: 'outline' })}` : e?.status === 'graded' ? 'تنتظر اعتمادك' : 'عند الشيخ'}</td></tr>`;
-            })))}
-        </details>`;
-      }))}
     </section>`;
 }
 
@@ -201,9 +230,44 @@ function lectureForm() {
 }
 
 // ==================== التصحيح ====================
+// الشيخ يصحح بلا أسماء، ومن لديه صلاحية الدرجات يعتمد ويرى إجابات كل سؤال
 function essaysView() {
-  const open = data().essays.filter(e => e.status !== 'approved').sort((a, b) => a.status === b.status ? a.id.localeCompare(b.id) : a.status === 'pending' ? -1 : 1);
-  return html`<section class="card"><div class="row-between"><h2>تصحيح الإجابات النصية</h2>${button('refresh', 'تحديث', { small: true, kind: 'outline' })}</div>
+  return html`${can('grades') && approvals()}${can('teach') && grading()}${can('grades') && answersBoard()}`;
+}
+
+function approvals() {
+  const graded = gradedEssays();
+  return html`<section class="card"><div class="row-between"><h2>درجات تنتظر اعتمادك (${graded.length})</h2>${button('refresh', 'تحديث', { small: true, kind: 'outline' })}</div>
+    ${graded.length === 0 && muted('لا توجد درجات للاعتماد الآن.')}
+    ${graded.map(e => html`<div class="q-block">
+      <div class="row-between"><strong>${essayOwner(e).name}</strong><strong class="accent">${e.score}%</strong></div>
+      <p class="muted">${questionOf(e)?.text}</p><p class="answer">${e.text}</p>
+      <div class="actions">${button('approve-essay', 'اعتماد', { id: e.id, small: true })}${button('return-essay', 'إعادة إلى الشيخ', { id: e.id, small: true, kind: 'outline' })}</div>
+    </div>`)}</section>`;
+}
+function answersBoard() {
+  const { program } = app;
+  return html`<section class="card"><h2>إجابات كل سؤال</h2>
+      ${Object.values(program.lectures).length === 0 && muted('لا توجد محاضرات منشورة بعد.')}
+      ${Object.values(program.lectures).map(lec => lec.questions.map((q, i) => {
+        const full = lecturesById().get(lec.id)?.questions.find(x => x.id === q.id);
+        const answered = data().students.filter(s => s.answers[lec.id]);
+        return html`<details class="q-block" id="ins_${q.id}"><summary><span class="grow">${lec.title}<br><small>س${i + 1}: ${q.text}</small></span><small class="muted">${answered.length} إجابة</small></summary>
+          ${q.type === 'mcq' && html`<p class="accent">الصحيح: ${full?.options[full.correctIndex]}</p>`}
+          ${answered.length > 0 && (q.type === 'mcq'
+            ? table('إجابات السؤال', ['الطالب', 'الإجابة'], answered.map(s => html`<tr><td>${s.name}</td><td class="answer-cell">${q.options[s.answers[lec.id][q.id]]}</td></tr>`))
+            : table('إجابات السؤال', ['الطالب', 'الإجابة', 'الدرجة'], answered.map(s => {
+              const e = data().essays.find(x => x.id === s.essays[q.id]);
+              return html`<tr><td>${s.name}</td><td class="answer-cell">${e?.text}</td><td>${e?.status === 'approved'
+                ? html`<strong>${s.grades[q.id]}%</strong><br>${button('return-essay', 'إعادة التصحيح', { id: e.id, small: true, kind: 'outline' })}` : e?.status === 'graded' ? 'تنتظر اعتمادك' : 'عند الشيخ'}</td></tr>`;
+            })))}
+        </details>`;
+      }))}
+    </section>`;
+}
+function grading() {
+  const open = data().essays.filter(e => e.status !== 'approved' && !(can('grades') && e.status === 'graded')).sort((a, b) => a.status === b.status ? a.id.localeCompare(b.id) : a.status === 'pending' ? -1 : 1);
+  return html`<section class="card"><div class="row-between"><h2>تصحيح الإجابات النصية</h2>${!can('grades') && button('refresh', 'تحديث', { small: true, kind: 'outline' })}</div>
     ${muted('تظهر الإجابات بلا أسماء، وتعتمد الإدارة الدرجة بعدك.')}
     ${open.length === 0 && muted('لا توجد إجابات للتصحيح الآن.')}
     ${open.map(e => {
@@ -219,18 +283,18 @@ function essaysView() {
 
 // ==================== الإعلامي ====================
 function adsTabView() {
-  const ad = ui.ad ??= { id: '', title: '', text: '', link: '', image: '' };
+  const { ad } = ui;
   const list = data().ads;
   return html`
-    <section class="card" id="adForm"><h2>${ad.id ? 'تعديل الإعلان' : 'إعلان جديد'}</h2>
+    ${ad && html`<section class="card" id="adForm"><h2>${ad.id ? 'تعديل الإعلان' : 'إعلان جديد'}</h2>
       ${input('ad.title', 'العنوان (مطلوب)', { max: 120 })}
       ${area('ad.text', 'النص', { max: 600 })}
       ${input('ad.link', 'رابط (اختياري)', { type: 'url', placeholder: 'https://', max: 500 })}
       <div class="field"><label for="adImage">الصورة</label><input type="file" id="adImage" accept="image/*" data-change="ad-image"></div>
       ${ad.image && html`<img class="ad-preview" src="${ad.image}" alt="معاينة الصورة"><div>${button('remove-ad-image', 'إزالة الصورة', { kind: 'outline', small: true })}</div>`}
-      <div class="actions">${button('save-ad', ad.id ? 'حفظ التعديل' : 'نشر الإعلان')}${ad.id && button('cancel-ad', 'إلغاء', { kind: 'outline' })}</div>
-    </section>
-    <section class="card"><h2>الإعلانات (${list.filter(a => a.visible).length} ظاهرة)</h2>
+      <div class="actions">${button('save-ad', ad.id ? 'حفظ التعديل' : 'نشر الإعلان')}${button('cancel-ad', 'إلغاء', { kind: 'outline' })}</div>
+    </section>`}
+    <section class="card"><div class="row-between"><h2>الإعلانات (${list.filter(a => a.visible).length} ظاهرة)</h2>${!ad && button('new-ad', 'إعلان جديد')}</div>
       ${list.length === 0 && muted('لا توجد إعلانات بعد.')}
       ${list.map((a, i) => html`<div class="list-row">
         ${a.image && html`<img class="ad-thumb" src="${a.image}" alt="">`}<div class="grow"><strong>${a.title}</strong><br>${pill(a.visible ? 'open' : 'locked', a.visible ? 'ظاهر' : 'مخفي')}</div>
@@ -283,17 +347,19 @@ const permPills = perms => PERMS.filter(([id]) => perms.includes(id)).map(([, la
 const REQUEST_STATES = { pending: ['pending', 'ينتظر موافقة المالك'], approved: ['open', 'وافق المالك'], rejected: ['locked', 'لم يوافق المالك'] };
 
 function peopleView() {
-  const person = ui.person ??= { email: '', name: '', editing: false, perms: {} };
+  const { person } = ui;
   return html`
     <div id="requestList">${requestList()}</div>
-    <section class="card"><h2>${person.editing ? 'تعديل الصلاحيات' : 'إضافة شخص'}</h2>
+    ${person && html`<section class="card" id="personForm"><h2>${person.editing ? 'تعديل الصلاحيات' : 'إضافة شخص'}</h2>
       ${!isOwner() && muted('يصل طلبك إلى المالك، ولا تعمل الصلاحيات قبل موافقته. الإبقاء على الشخص أو إزالته للمالك وحده.')}
       ${person.editing ? html`<p><strong>${person.name}</strong><br><bdi class="muted">${person.email}</bdi></p>` : html`<div class="grid-2">${input('person.name', 'الاسم', { max: 100 })}${input('person.email', 'إيميل حسابه في Google', { type: 'email', max: 200 })}</div>`}
       <h3>ما الذي يستطيع فعله؟</h3>
       ${PERMS.filter(([id]) => id === 'admin' || !person.perms.admin).map(([id, label, hint]) => check(`person.perms.${id}`, label, hint, id === 'admin'))}
-      <div class="actions">${button('save-person', isOwner() ? 'حفظ' : 'إرسال إلى المالك للموافقة')}${person.editing && button('cancel-person', 'إلغاء', { kind: 'outline' })}</div>
-    </section>
-    ${isOwner() && html`<section class="card"><h2>المصرح لهم</h2>
+      <div class="actions">${button('save-person', isOwner() ? 'حفظ' : 'إرسال إلى المالك للموافقة')}${button('cancel-person', 'إلغاء', { kind: 'outline' })}</div>
+    </section>`}
+    ${!isOwner() && !person && html`<section class="card"><div class="row-between"><h2>إضافة شخص</h2>${button('new-person', 'إضافة شخص')}</div>
+      ${muted('يصل طلبك إلى المالك، ولا تعمل الصلاحيات قبل موافقته.')}</section>`}
+    ${isOwner() && html`<section class="card"><div class="row-between"><h2>المصرح لهم</h2>${!person && button('new-person', 'إضافة شخص')}</div>
       ${data().roles.map(r => html`<div class="list-row"><div class="grow"><strong>${r.name}</strong><br><bdi class="muted">${r.id}</bdi><br>
         ${r.owner ? pill('info', 'المالك: كل الصلاحيات') : permPills(r.perms)}${r.by && html`<br><small class="muted">أضافه ${personName(r.by)} بموافقتك</small>`}</div>
         ${!r.owner && html`<div class="actions">${button('edit-person', 'تعديل', { id: r.id, small: true, kind: 'outline' })}${button('delete-person', 'إزالة', { id: r.id, small: true, kind: 'danger' })}</div>`}</div>`)}
@@ -325,8 +391,8 @@ export const requestAlert = () => isOwner() && data().requests?.length > 0 && ui
 const LIST_LIMIT = 100;
 function accountsView() {
   return html`<section class="card"><div class="row-between"><h2>حسابات الطلاب (${data().students.length})</h2><div class="actions">
-      ${button('refresh', 'تحديث', { small: true, kind: 'outline' })}${button('export-csv', 'تصدير إلى Excel', { small: true, kind: 'outline' })}${button('export-all', 'سحب قاعدة البيانات كاملة', { small: true })}</div></div>
-    ${muted('هذه الصفحة لك وحدك. لا يستطيع بقية المصرح لهم قراءة الإيميلات ولا سحب القاعدة.')}
+      ${button('refresh', 'تحديث', { small: true, kind: 'outline' })}${button('export-csv', 'تصدير إلى Excel', { small: true, kind: 'outline' })}</div></div>
+    ${muted('هذه الصفحة لك وحدك. لا يستطيع بقية المصرح لهم قراءة الإيميلات.')}
     ${data().students.length > 0 && input('accountSearch', 'ابحث بالاسم أو الإيميل', { type: 'search' })}
     <div id="accountList">${accountList()}</div>
   </section>`;
@@ -370,7 +436,7 @@ function frontView() {
       <div class="grid-2">${input('front.bookTitle', 'اسم الكتاب (ويظهر في رسائل التذكير)', { max: 40 })}${input('front.bookAuthor', 'المؤلف', { max: 60 })}
         ${input('front.bookPlace', 'السطر أسفل الغلاف', { max: 60 })}${input('front.period', 'مدة البرنامج', { max: 60 })}
         ${input('front.bookQuote', 'الاقتباس في أول صفحة', { max: 160 })}${input('front.bookQuoteSource', 'مصدر الاقتباس', { max: 60 })}</div>
-      ${muted('عناوين الأقسام داخل الكتاب تتغير من تبويب «الأقسام».')}
+      ${muted('عناوين الأقسام داخل الكتاب تتغير من «المحتوى» ثم «الأقسام».')}
       <div class="actions">${button('save-front', 'حفظ ونشر')}${button('cancel-front', 'تراجع عن التغييرات', { kind: 'outline' })}</div>
     </section>
     <section class="card"><h2>المعاينة قبل الحفظ</h2><div id="frontPreview">${frontPreview()}</div></section>`;
@@ -391,5 +457,8 @@ function settingsView() {
     ${check('settings.registrationOpen', 'التسجيل مفتوح', 'يستطيع أي شخص الدخول بحساب Google والتسجيل')}
     ${check('settings.portalOpen', 'صفحة الطلاب ظاهرة', 'عند إخفائها يرى الطالب المسجل رسالة «تم تسجيلك» والإعلانات فقط')}
     ${input('settings.whatsappUrl', 'رابط مجموعة واتساب (يظهر للطلاب المسجلين)', { type: 'url', placeholder: 'https://chat.whatsapp.com/...' })}
-    <div class="actions">${button('save-settings', 'حفظ الإعدادات')}</div></section>`;
+    <div class="actions">${button('save-settings', 'حفظ الإعدادات')}</div></section>
+    ${isOwner() && html`<section class="card narrow"><h2>نسخة من قاعدة البيانات</h2>
+      ${muted('ملف واحد فيه كل بيانات المنصة، ومنها الإيميلات. هذا الزر لك وحدك.')}
+      <div class="actions">${button('export-all', 'سحب قاعدة البيانات كاملة')}</div></section>`}`;
 }
