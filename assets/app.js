@@ -4,7 +4,7 @@ import { buildLecture, gradesCsv, html, lectureToForm, newLecture, newQuestion, 
 import { $, app, can, getPath, isOwner, isStaff, saveAs, setPath, siteUrl, texts, toast, today, ui } from './ui.js';
 import { DEFAULT_LOGO } from './defaults.js';
 import { landingView, registerView, studentView, verifyView } from './views-public.js';
-import { answerKeys, frontDraft, LIVE, myGroups, myTabs, navView, PERMS, requestAlert, requestList, subnavView } from './views-staff.js';
+import { answerKeys, blankPerson, frontDraft, LIVE, myGroups, myTabs, navView, PERMS, personFrom, presetPerms, requestAlert, requestList, subnavView } from './views-staff.js';
 import { mountBook, mountTilt, turn } from './book.js';
 
 const THEME_KEY = 'da_wa_dawa_theme';
@@ -450,30 +450,26 @@ const actions = {
   // ---------- المالك ----------
   async 'save-person'() {
     const { person } = ui;
-    const email = normalizeEmail(person.email), name = person.name.trim();
-    const perms = person.perms.admin ? ['admin'] : PERMS.map(([id]) => id).filter(id => person.perms[id]);
+    const email = normalizeEmail(person.email), name = person.name.trim(), title = person.preset || person.title.trim();
+    const perms = PERMS.map(([id]) => id).filter(id => person.perms[id]);
     if (!name || !email) fail('اكتب الاسم وإيميلاً صحيحاً');
-    if (email === app.session.email) fail('هذا إيميلك، ولديك كل الصلاحيات');
+    if (email === app.session.email) fail('هذا إيميلك أنت');
     if (!perms.length) fail('اختر صلاحية واحدة على الأقل');
     if (!isOwner()) {
-      await api.sendRequest(email, name, perms, app.session.email);
+      await api.sendRequest({ email, name, title, perms, by: app.session.email });
       app.data.requests = await load('requests');
       ui.person = null;
-      done('وصل الطلب إلى المالك. تعمل الصلاحيات بعد موافقته');
+      done('وصل الطلب إلى الرئيس. تعمل الصلاحيات بعد موافقته');
       return;
     }
-    await api.saveRole(email, name, perms, byId(app.data.roles, email)?.by);
+    await api.saveRole({ email, name, title, perms, by: byId(app.data.roles, email)?.by });
     app.data.roles = await api.loaders.roles();
     ui.person = null;
     done('حُفظت الصلاحيات. تظهر لصاحبها عند دخوله أو تحديث الصفحة');
   },
-  'new-person'() { ui.person = { email: '', name: '', editing: false, perms: {} }; render(); $('person.name').focus(); },
-  'edit-person'(id) {
-    const r = byId(app.data.roles, id);
-    ui.person = { email: id, name: r.name, editing: true, perms: Object.fromEntries(r.perms.map(p => [p, true])) };
-    render();
-    scrollTo(0, 0);
-  },
+  'new-person'() { ui.person = blankPerson(); render(); $('person.name').focus(); },
+  'edit-person'(id) { ui.person = personFrom(byId(app.data.roles, id)); render(); scrollTo(0, 0); },
+  'all-perms'(all) { ui.person.perms = Object.fromEntries(PERMS.map(([id]) => [id, Boolean(all)])); render(); },
   'review-requests': () => actions.tab('people'),
   async 'approve-request'(id) {
     const r = byId(app.data.requests, id);
@@ -611,6 +607,10 @@ document.addEventListener('change', e => {
   readBound(el);
   if (el.dataset.bind === 'remind.session') {
     ui.remind.text = reminderText(upcomingSessions(app.program, today()).find(s => s.id === el.value), siteUrl(), texts().bookTitle);
+  }
+  if (el.dataset.bind === 'person.preset') {
+    if (el.value) ui.person.perms = presetPerms(el.value);
+    render();
   }
   if ('render' in el.dataset) render();
 });

@@ -454,6 +454,10 @@ input[type="checkbox"] { width: 20px; height: 20px; margin: 0; flex-shrink: 0; a
 .field { margin-bottom: 4px; }
 .actions + h3, .logo-row + h3, .q-block + h3, .lecture + h3, .grid-2 + h3, .grid-weights + h3, .file-field + h3 { margin-top: 22px; }
 
+/* ==================== الصلاحيات ==================== */
+.perms { gap: 0 24px; margin: 6px 0 12px; }
+.perms .option { padding: 8px 0; align-items: flex-start; }
+
 /* ==================== التذييل والخصوصية ==================== */
 .site-footer { text-align: center; padding: 0 16px 28px; font-size: 0.86rem; }
 .site-footer a, .legal a:not(.btn) { color: var(--primary); }

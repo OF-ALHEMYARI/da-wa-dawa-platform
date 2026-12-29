@@ -78,9 +78,9 @@ try {
   await owner.sees('لا شيء ينتظرك');
   assert.deepEqual(await owner.nav(), ['الرئيسية', 'المحتوى', 'الطلاب', 'التواصل', 'الإدارة']);
   await owner.shot('home'); await owner.tab('people');
-  for (const [name, email, perm] of [['الشيخ خالد', 'Sheikh@test.com', 'teach'], ['الإعلامي', 'media@test.com', 'media'], ['المشرف', 'admin@test.com', 'content']]) {
+  for (const [name, email, perm] of [['الشيخ خالد', 'Sheikh@test.com', 'شيخ'], ['الإعلامي', 'media@test.com', 'إعلامي'], ['المشرف', 'admin@test.com', 'مشرف المحتوى']]) {
     await owner.act('new-person'); await owner.fill('person.name', name); await owner.fill('person.email', email);
-    await owner.page.check(`[id="person.perms.${perm}"]`);
+    await owner.page.selectOption('[id="person.preset"]', perm);
     await owner.act('save-person'); await owner.toast('حُفظت الصلاحيات'); await owner.sees(email.toLowerCase());
   }
   await owner.shot('people');
@@ -258,25 +258,25 @@ try {
 
   // صلاحيات كاملة: يضيف أشخاصاً بطلب ينتظر المالك، ولا يرى الحسابات ولا يزيل أحداً
   await owner.tab('people'); await owner.act('new-person'); await owner.fill('person.name', 'المساعد'); await owner.fill('person.email', 'helper@test.com');
-  await owner.page.check('[id="person.perms.admin"]'); assert.equal(await owner.page.locator('[id="person.perms.teach"]').count(), 0);
-  await owner.act('save-person'); await owner.toast('حُفظت الصلاحيات'); await owner.sees('helper@test.com'); await owner.tab('grades');
+  assert.equal(await owner.page.locator('.perms input:checked').count(), await owner.page.locator('.perms input').count()); await owner.shot('person-form');
+  await owner.act('save-person'); await owner.toast('حُفظت الصلاحيات'); await owner.sees('helper@test.com'); await owner.sees('مدير البرنامج'); await owner.tab('grades');
   const helper = await person('hp', 'helper@test.com', 'مساعد'); await helper.login(); await helper.sees('حالة المنصة');
   await helper.tab('grades'); assert.deepEqual(await helper.subnav(), ['الترتيب', 'التصحيح']);
   await helper.tab('settings'); assert.equal(await helper.page.locator('[data-action="export-all"]').count(), 0); await helper.act('save-settings'); await helper.toast('حُفظت الإعدادات');
   await helper.tab('front'); await helper.act('save-front'); await helper.toast('حُفظت الواجهة');
-  const ask = async (name, email) => { await helper.tab('people'); await helper.act('new-person'); await helper.fill('person.name', name); await helper.fill('person.email', email); await helper.page.check('[id="person.perms.teach"]');
-    await helper.act('save-person'); await helper.toast('وصل الطلب إلى المالك'); await helper.sees(email); };
-  await ask(`شيخ جديد ${XSS}`, 'New@test.com'.toLowerCase()); await helper.sees('ينتظر موافقة المالك'); assert.equal(await helper.page.locator('[data-action="delete-person"]').count(), 0); await helper.shot('people-helper');
+  const ask = async (name, email) => { await helper.tab('people'); await helper.act('new-person'); await helper.fill('person.name', name); await helper.fill('person.email', email); await helper.page.selectOption('[id="person.preset"]', ''); await helper.fill('person.title', 'مساعد الشيخ'); await helper.page.click('[data-action="all-perms"][data-id=""]'); await helper.page.check('[id="person.perms.teach"]');
+    await helper.act('save-person'); await helper.toast('وصل الطلب إلى الرئيس'); await helper.sees(email); };
+  await ask(`شيخ جديد ${XSS}`, 'New@test.com'.toLowerCase()); await helper.sees('ينتظر موافقة الرئيس'); assert.equal(await helper.page.locator('[data-action="delete-person"]').count(), 0); await helper.shot('people-helper');
   const added2 = await person('nw', 'new@test.com', 'جديد'); await added2.login(); await added2.sees('خطوة واحدة');
   // يصل الإشعار والمالك في تبويب آخر وبلا تحديث للصفحة
   await owner.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await owner.page.waitForSelector('#alerts [data-action="review-requests"]'); assert((await owner.page.title()).startsWith('(1)')); await owner.sees('لوحة الصدارة'); await owner.shot('request-alert');
   await owner.act('review-requests'); await owner.sees('طلبات تنتظر موافقتك (1)'); await owner.sees('المساعد'); await owner.shot('request-review');
-  await owner.act('approve-request'); await owner.toast('تمت الموافقة'); await owner.sees('أضافه المساعد'); assert(!(await owner.page.title()).startsWith('('));
+  await owner.act('approve-request'); await owner.toast('تمت الموافقة'); await owner.sees('أضافه المساعد'); await owner.sees('مساعد الشيخ'); assert(!(await owner.page.title()).startsWith('('));
   await added2.page.reload(); await added2.sees('لا شيء ينتظرك');
   await ask('شخص آخر', 'other@test.com'); await owner.page.reload(); await owner.page.waitForSelector('#alerts [data-action="review-requests"]');
   await owner.act('review-requests'); await owner.act('reject-request'); await owner.toast('رُفض الطلب'); assert(!(await owner.text()).includes('other@test.com'));
-  await helper.act('refresh'); await helper.sees('لم يوافق المالك'); await helper.sees('وافق المالك');
+  await helper.act('refresh'); await helper.sees('لم يوافق الرئيس'); await helper.sees('وافق الرئيس');
   await owner.act('delete-person', 'new@test.com'); await owner.toast('أُزيلت'); await added2.page.reload(); await added2.sees('خطوة واحدة');
 
   // الشاشات على الجوال وبالوضع الفاتح

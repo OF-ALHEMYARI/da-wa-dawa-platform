@@ -16,14 +16,16 @@ service cloud.firestore {
     }
     function rolePath() { return /databases/$(db)/documents/roles/$(email()); }
     function isStaff() { return isOwner() || (byGoogle() && exists(rolePath())); }
-    // الصلاحيات: teach (شيخ) content (المحتوى) grades (الدرجات) media (الإعلانات) remind (التذكير)
-    // admin (صلاحيات كاملة): كل ما سبق مع الواجهة والإعدادات وطلب إضافة أشخاص. لا تشمل الحسابات ولا منح الصلاحيات
+    // الصلاحيات: teach (شيخ) content (المحتوى) grades (الطلاب والدرجات) contests (المسابقات) media (الإعلانات)
+    // remind (التذكير) front (نصوص الواجهة) settings (الإعدادات) people (طلب إضافة أشخاص). admin: كلها معاً.
+    // لا تشمل أي منها إيميلات الطلاب ولا منح الصلاحيات ولا إزالتها، فهذه للمالك وحده
     function can(perm) {
       return isOwner() || (byGoogle() && exists(rolePath()) && get(rolePath()).data.perms.hasAny([perm, 'admin']));
     }
     function validPerms(p) {
-      return p is list && p.toSet().hasOnly(['admin', 'teach', 'content', 'grades', 'media', 'remind']);
+      return p is list && p.toSet().hasOnly(['admin', 'teach', 'content', 'grades', 'contests', 'media', 'remind', 'front', 'settings', 'people']);
     }
+    function seesStudents() { return can('grades') || can('contests'); }
     function isUser(uid) { return signedIn() && request.auth.uid == uid; }
     function studentPath(uid) { return /databases/$(db)/documents/students/$(uid); }
     function text(v, max) { return v is string && v.size() <= max; }
@@ -34,7 +36,8 @@ service cloud.firestore {
       allow get: if true;
       allow create: if isOwner();
       allow update: if isOwner()
-        || (can('admin') && changed().hasOnly(['registrationOpen', 'texts', 'logo', 'hideBook']))
+        || (can('front') && changed().hasOnly(['texts', 'logo', 'hideBook']))
+        || (can('settings') && changed().hasOnly(['registrationOpen']))
         || (can('media') && changed().hasOnly(['ads']) && request.resource.data.ads.size() <= 8)
         || (can('content') && changed().hasOnly(['outline']));
     }
@@ -53,19 +56,19 @@ service cloud.firestore {
       allow get: if signedIn() && email() == mail || isOwner();
       allow list, delete: if isOwner();
       allow create, update: if isOwner() && mail == mail.lower()
-        && request.resource.data.keys().hasOnly(['name', 'perms', 'owner', 'by'])
+        && request.resource.data.keys().hasOnly(['name', 'title', 'perms', 'owner', 'by'])
         && (!('owner' in request.resource.data) || mail == email())
         && validPerms(request.resource.data.perms);
     }
-    // طلب إضافة شخص من صاحب الصلاحيات الكاملة: لا أثر له حتى يوافق المالك، ولا يستطيع صاحبه تعديله ولا حذفه
+    // طلب إضافة شخص: لا أثر له حتى يوافق المالك، ولا يستطيع صاحبه تعديله ولا حذفه
     match /requests/{id} {
-      allow read: if isOwner() || (can('admin') && resource.data.by == email());
-      allow create: if can('admin')
-        && request.resource.data.keys().hasOnly(['name', 'email', 'perms', 'by', 'status', 'at'])
+      allow read: if isOwner() || (can('people') && resource.data.by == email());
+      allow create: if can('people')
+        && request.resource.data.keys().hasOnly(['name', 'title', 'email', 'perms', 'by', 'status', 'at'])
         && request.resource.data.by == email() && request.resource.data.status == 'pending'
         && request.resource.data.at == request.time
         && text(request.resource.data.name, 100) && request.resource.data.name.size() > 0
-        && text(request.resource.data.email, 200) && request.resource.data.email.matches('[^@/ ]+@[^@/ ]+[.][^@/ ]+')
+        && text(request.resource.data.get('title', ''), 60) && text(request.resource.data.email, 200) && request.resource.data.email.matches('[^@/ ]+@[^@/ ]+[.][^@/ ]+')
         && request.resource.data.email == request.resource.data.email.lower()
         && validPerms(request.resource.data.perms) && request.resource.data.perms.size() > 0;
       allow update: if isOwner() && changed().hasOnly(['status']) && request.resource.data.status in ['approved', 'rejected'];
@@ -82,7 +85,8 @@ service cloud.firestore {
       allow get: if signedIn() && (resource.data.portalOpen == true || isStaff());
       allow create: if isOwner();
       allow update: if isOwner()
-        || (can('admin') && changed().hasOnly(['portalOpen', 'whatsappUrl']))
+        || (can('settings') && changed().hasOnly(['portalOpen', 'whatsappUrl']))
+        || (can('contests') && changed().hasOnly(['contests']) && request.resource.data.contests.size() <= 50)
         || (can('content') && changed().hasOnly(['sections', 'lectures']))
         || (can('remind') && changed().hasOnly(['notice'])
             && (request.resource.data.notice == null || text(request.resource.data.notice.text, 1000)));
@@ -98,9 +102,9 @@ service cloud.firestore {
     }
     // الإجابات الصحيحة: لا يقرؤها الطالب إلا بعد أن يرسل إجابات المحاضرة
     match /keys/{lectureId} {
-      allow get: if can('content') || can('grades')
+      allow get: if can('content') || seesStudents()
         || (signedIn() && lectureId in get(studentPath(request.auth.uid)).data.answers);
-      allow list: if can('content') || can('grades');
+      allow list: if can('content') || seesStudents();
       allow write: if can('content');
     }
     // ملفات صفحات الكتاب مقسمة إلى أجزاء صغيرة
@@ -129,21 +133,24 @@ service cloud.firestore {
 
     // ---------- الطلاب ----------
     match /students/{uid} {
-      allow get: if isUser(uid) || can('grades');
-      allow list: if can('grades');
+      allow get: if isUser(uid) || seesStudents();
+      allow list: if seesStudents();
       allow delete: if isOwner();
       allow create: if isUser(uid)
         && get(/databases/$(db)/documents/public/site).data.registrationOpen == true
         && existsAfter(/databases/$(db)/documents/accounts/$(uid))
-        && request.resource.data.keys().hasOnly(['name', 'active', 'answers', 'essays', 'lessons', 'grades'])
-        && validName() && request.resource.data.active == true
+        && request.resource.data.keys().hasOnly(['name', 'active', 'answers', 'essays', 'lessons', 'grades', 'track'])
+        && validName() && validTrack() && request.resource.data.active == true
         && request.resource.data.answers == {} && request.resource.data.essays == {}
         && request.resource.data.lessons == {} && request.resource.data.grades == {};
       allow update: if (isUser(uid) && resource.data.active == true
-            && (changesLessonsOnly() || (changed().hasOnly(['answers', 'essays', 'last']) && validSubmission())))
+            && (changesLessonsOnly() || (changed().hasOnly(['track']) && validTrack())
+              || (changed().hasOnly(['answers', 'essays', 'last', 'times']) && validSubmission())))
         || (isOwner() && changed().hasOnly(['name', 'active']) && validName())
-        || (can('grades') && changed().hasOnly(['grades']));
+        || (can('grades') && changed().hasOnly(['grades', 'track']) && validTrack());
     }
+    // المسار الذي التحق به الطالب. من سجل قبل إضافة الاختيار بلا مسار، ويُعد في المسارين
+    function validTrack() { return request.resource.data.get('track', 'both') in ['both', 'inPerson', 'online']; }
     function validName() {
       let n = request.resource.data.name;
       return n is string && n.size() >= 2 && n.size() <= 60;
@@ -159,12 +166,37 @@ service cloud.firestore {
       let answers = after.answers.diff(resource.data.answers);
       let essays = after.essays.diff(resource.data.essays);
       return program.portalOpen == true
+        && (!('times' in changed()) || (after.times.diff(resource.data.get('times', {})).affectedKeys().hasOnly([lecture])
+          && after.times[lecture] == request.time))
         && lecture in program.lectures && program.lectures[lecture].open == true
         && answers.addedKeys().hasOnly([lecture]) && answers.addedKeys().size() == 1
         && answers.changedKeys().size() == 0 && answers.removedKeys().size() == 0
         && after.answers[lecture].keys().toSet() == program.lectures[lecture].mcqIds.toSet()
         && essays.addedKeys() == program.lectures[lecture].essayIds.toSet()
         && essays.changedKeys().size() == 0 && essays.removedKeys().size() == 0;
+    }
+
+    // ---------- دخول الطلاب ووقتهم ----------
+    // days: لكل يوم أول دخول (first) وعدد المرات (n) والدقائق (m). الوقت من الخادم، فلا يزيد الطالب
+    // دقائق أكثر مما مضى فعلاً منذ آخر تسجيل، ولا يعدّل يوماً سابقاً
+    match /activity/{uid} {
+      allow get: if isUser(uid) || seesStudents();
+      allow list: if seesStudents();
+      allow delete: if isOwner();
+      allow create: if isUser(uid) && exists(studentPath(uid)) && validVisit({}, 0);
+      allow update: if isUser(uid) && validVisit(resource.data.days, (request.time.toMillis() - resource.data.last.toMillis()) / 60000 + 1);
+    }
+    // رقم اليوم بتوقيت تركيا واليمن والسعودية (+3)
+    function dayNumber() { return string((request.time.toMillis() + 10800000) / 86400000); }
+    function validVisit(days, elapsed) {
+      let after = request.resource.data;
+      let today = after.days[dayNumber()];
+      let old = days.get(dayNumber(), { 'n': 0, 'm': 0, 'first': request.time });
+      return after.keys().hasOnly(['last', 'days']) && after.last == request.time
+        && after.days.diff(days).affectedKeys().hasOnly([dayNumber()])
+        && today.keys().hasOnly(['n', 'm', 'first']) && today.first == old.first
+        && today.n is int && today.n >= old.n && today.n <= old.n + 1 && today.n >= 1
+        && today.m is int && today.m >= old.m && today.m - old.m <= elapsed;
     }
 
     // ---------- الإجابات النصية: بلا اسم ولا معرّف للطالب ----------

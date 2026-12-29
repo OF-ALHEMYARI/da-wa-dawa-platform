@@ -5,7 +5,7 @@ import { buildKey, buildProgram, uid } from './core.js';
 import { defaultPlan, newSection } from './defaults.js';
 
 export const configured = Boolean(firebaseConfig);
-export const ALL_PERMS = ['teach', 'content', 'grades', 'media', 'remind'];
+export const ALL_PERMS = ['teach', 'content', 'grades', 'contests', 'media', 'remind', 'front', 'settings', 'people'];
 let auth, db;
 
 export function init() {
@@ -93,7 +93,7 @@ async function claimOwnership(user, email, registered) {
   }
   const [site, plan] = await Promise.all([get('public/site'), get('config/plan')]);
   await commit(b => {
-    b.set(`roles/${email}`, { name: user.displayName || 'المالك', perms: ALL_PERMS, owner: true });
+    b.set(`roles/${email}`, { name: user.displayName || 'الرئيس', perms: ALL_PERMS, owner: true });
     if (!site) b.set('public/site', { registrationOpen: true, ads: [], outline: outline(defaultPlan) });
     if (!plan) {
       b.set('config/plan', defaultPlan);
@@ -256,16 +256,16 @@ export async function downloadFile(file) {
 }
 
 // ==================== المالك ====================
-export const saveRole = (email, name, perms, by) => fb.setDoc(ref(`roles/${email}`), { name, perms, ...(by && { by }) });
-// طلبات إضافة الأشخاص: صاحب الصلاحيات الكاملة يرسل، والمالك وحده يوافق أو يرفض
+export const saveRole = ({ email, name, title, perms, by }) => fb.setDoc(ref(`roles/${email}`), { name, title: title || '', perms, ...(by && { by }) });
+// طلبات إضافة الأشخاص: من له صلاحية people يرسل، والمالك وحده يوافق أو يرفض
 export async function loadRequests(by) {
   const snap = await fb.getDocs(fb.query(fb.collection(db, 'requests'), by ? fb.where('by', '==', by) : fb.where('status', '==', 'pending')));
   return snap.docs.map(d => ({ ...d.data(), id: d.id })).sort((a, b) => b.at.toMillis() - a.at.toMillis());
 }
-export const sendRequest = (email, name, perms, by) =>
-  fb.setDoc(ref(`requests/${uid('req')}`), { email, name, perms, by, status: 'pending', at: fb.serverTimestamp() });
-export const approveRequest = ({ id, email, name, perms, by }) => commit(b => {
-  b.set(`roles/${email}`, { name, perms, by });
+export const sendRequest = person =>
+  fb.setDoc(ref(`requests/${uid('req')}`), { ...person, status: 'pending', at: fb.serverTimestamp() });
+export const approveRequest = ({ id, email, name, title, perms, by }) => commit(b => {
+  b.set(`roles/${email}`, { name, title: title || '', perms, by });
   b.update(`requests/${id}`, { status: 'approved' });
 });
 export const rejectRequest = id => fb.updateDoc(ref(`requests/${id}`), { status: 'rejected' });
