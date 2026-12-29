@@ -1,0 +1,451 @@
+// التشغيل: العرض، الأحداث، والإجراءات.
+import * as api from './api.js';
+import { buildLecture, gradesCsv, html, lectureToForm, newLecture, newQuestion, clampPct, normalizeEmail, parseGrade, reminderText, safeUrl, upcomingSessions } from './core.js';
+import { $, app, can, getPath, isStaff, saveAs, setPath, siteUrl, toast, today, ui } from './ui.js';
+import { landingView, registerView, studentView } from './views-public.js';
+import { answerKeys, myTabs, PERMS } from './views-staff.js';
+import { mountBook, mountTilt, turn } from './book.js';
+
+const THEME_KEY = 'da_wa_dawa_theme';
+const FILE_LIMIT = 5e6;
+
+// ==================== العرض ====================
+function currentView() {
+  if (!app.ready) return html`<p class="center muted">جارٍ التحميل…</p>`;
+  if (app.error) return html`<section class="card narrow center"><h2>تعذر الاتصال</h2><p>${app.error}</p><div class="actions"><button type="button" class="btn" data-action="reload">إعادة المحاولة</button></div></section>`;
+  if (!app.session) return landingView();
+  if (isStaff()) {
+    const tab = myTabs().find(t => t.id === ui.tab);
+    if (tab) return tabNeeds(tab).every(n => app.data[n]) ? tab.view() : html`<p class="center muted">جارٍ التحميل…</p>`;
+    return studentView(!app.session.student);
+  }
+  return app.session.student ? studentView(false) : registerView();
+}
+const tabNeeds = tab => [...tab.needs, ...(app.session.role.owner ? tab.ownerNeeds || [] : [])];
+
+function render() {
+  const view = $('view');
+  const openState = new Map([...view.querySelectorAll('details[id]')].map(d => [d.id, d.open]));
+  const focusId = view.contains(document.activeElement) ? document.activeElement.id : '';
+  view.innerHTML = String(currentView());
+
+  openState.forEach((open, id) => { const d = $(id); if (d) d.open = open; });
+  view.querySelectorAll('[data-ring]').forEach(e => e.style.setProperty('--pct', `${e.dataset.ring}%`));
+  if (focusId) $(focusId)?.focus({ preventScroll: true });
+  mountBook();
+  mountTilt(view);
+  loadAdImages(view);
+
+  const s = app.session;
+  $('userBox').hidden = !s;
+  $('userName').textContent = s ? (s.student?.name || s.role?.name || s.user.displayName || '') : '';
+  const nav = $('nav');
+  const tabs = s && isStaff() && app.ready ? [...myTabs(), { id: 'student', label: s.student ? 'صفحتي' : 'معاينة الطالب' }] : [];
+  nav.hidden = tabs.length === 0;
+  nav.innerHTML = String(html`${tabs.map(t => html`<button type="button" class="nav-btn ${t.id === ui.tab ? 'active' : ''}" data-action="tab" data-id="${t.id}" ${t.id === ui.tab && html`aria-current="page"`}>${t.label}</button>`)}`);
+  nav.querySelector('.active')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+}
+
+async function loadAdImages(root) {
+  for (const img of root.querySelectorAll('img[data-ad]')) {
+    const ad = app.site.ads.find(a => a.id === img.dataset.ad);
+    api.loadAdImage(ad).then(src => { if (src) img.src = src; else img.remove(); }).catch(() => img.remove());
+  }
+}
+
+// ==================== الجلسة ====================
+async function openTab(id, force = false) {
+  ui.tab = id;
+  const tab = myTabs().find(t => t.id === id);
+  render();
+  if (!tab) return;
+  const missing = tabNeeds(tab).filter(n => force || !app.data[n]);
+  if (!missing.length) return;
+  const loaded = await Promise.all(missing.map(n => api.loaders[n]()));
+  missing.forEach((n, i) => { app.data[n] = loaded[i]; });
+  render();
+}
+
+async function startSession(user) {
+  app.ready = false;
+  app.error = '';
+  app.data = {};
+  render();
+  try {
+    app.session = user ? await api.loadSession(user) : null;
+    app.site = await api.loadSite();
+    app.program = app.session?.program || null;
+    const student = app.session?.student;
+    app.keys = student && app.program ? await api.loadStudentKeys(app.program, student) : {};
+    if (user && !student) ui.register.name = user.displayName || '';
+    if (student) ui.answers = JSON.parse(localStorage.getItem(answersKey()) || '{}');
+  } catch (e) {
+    if (user || app.site) app.error = errorText(e);
+    console.error(e);
+  }
+  app.ready = true;
+  render();
+  if (app.session && isStaff() && !app.error) await run(() => openTab(myTabs()[0]?.id || 'student'));
+}
+const answersKey = () => `answers_${app.session.user.uid}`;
+
+function errorText(e) {
+  const messages = {
+    'permission-denied': 'ليست لديك صلاحية لهذا الإجراء، أو تغيّرت الحالة. حدّث الصفحة وحاول مجدداً.',
+    'resource-exhausted': 'بلغت المنصة حدها المجاني اليوم. تعود الخدمة صباح الغد.',
+    unavailable: 'لا يوجد اتصال بالخادم. تحقق من الإنترنت وحاول مجدداً.',
+    'auth/popup-blocked': 'منع المتصفح نافذة الدخول. اسمح بالنوافذ المنبثقة ثم حاول مجدداً.',
+    'auth/network-request-failed': 'لا يوجد اتصال بالإنترنت.',
+    'auth/unauthorized-domain': 'لم يُضف نطاق الموقع إلى Authorized domains في Firebase.',
+    'auth/operation-not-allowed': 'لم يُفعّل الدخول بحساب Google في Firebase.'
+  };
+  return messages[e.code] || e.userMessage || 'حدث خطأ غير متوقع. حاول مجدداً.';
+}
+const fail = message => { throw Object.assign(new Error(message), { userMessage: message }); };
+
+// ينفذ الإجراء مع تعطيل الزر، فلا يتكرر الإرسال
+async function run(action, el) {
+  if (el?.disabled) return;
+  if (el && 'disabled' in el) el.disabled = true;
+  try { await action(); } catch (e) {
+    if (!/popup-closed|cancelled-popup/.test(e.code)) { toast(errorText(e)); if (!e.userMessage) console.error(e); }
+  } finally { if (el?.isConnected && 'disabled' in el) el.disabled = false; }
+}
+
+// ==================== أدوات الإجراءات ====================
+const byId = (list, id) => list.find(x => x.id === id);
+function contentChanged({ plan, lectures }, message) {
+  Object.assign(app.data, { plan, lectures });
+  return refreshProgram(message);
+}
+async function refreshProgram(message) {
+  app.program = await api.loadProgram();
+  ui.remind.text = null;
+  render();
+  if (message) toast(message);
+}
+function done(message) { render(); toast(message); }
+
+async function resizeImage(file) {
+  const bitmap = await createImageBitmap(file).catch(() => fail('تعذرت قراءة الصورة. جرّب صيغة JPG أو PNG'));
+  const canvas = document.createElement('canvas');
+  for (const [size, quality] of [[1280, 0.82], [1280, 0.65], [960, 0.65], [720, 0.55]]) {
+    const scale = Math.min(1, size / Math.max(bitmap.width, bitmap.height));
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff'; // خلفية للصور الشفافة
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const url = canvas.toDataURL('image/jpeg', quality);
+    if (url.length < 300000) return url;
+  }
+  return canvas.toDataURL('image/jpeg', 0.4);
+}
+
+async function cutPdf(file, from, to) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (!from && !to) return bytes;
+  const { PDFDocument } = await import('./vendor/pdf-lib.js');
+  const source = await PDFDocument.load(bytes).catch(() => fail('تعذرت قراءة الملف. قد يكون محمياً أو ليس PDF'));
+  const count = source.getPageCount();
+  const first = from || 1, last = to || first;
+  if (first > last || last > count) fail(`أدخل صفحات بين 1 و ${count}`);
+  const target = await PDFDocument.create();
+  const pages = await target.copyPages(source, Array.from({ length: last - first + 1 }, (_, i) => first - 1 + i));
+  pages.forEach(p => target.addPage(p));
+  return target.save();
+}
+
+// ==================== الإجراءات ====================
+const actions = {
+  'toggle-theme'() {
+    const next = document.body.classList.contains('theme-light') ? 'dark' : 'light';
+    localStorage.setItem(THEME_KEY, next);
+    applyTheme(next);
+  },
+  reload() { location.reload(); },
+  book(step) { turn(Number(step)); },
+  'sign-in': () => api.signIn(),
+  'sign-out': () => api.signOut(),
+  tab: id => openTab(id),
+  refresh: () => openTab(ui.tab, true),
+
+  // ---------- الطالب ----------
+  async register() {
+    const name = ui.register.name.trim().replace(/\s+/g, ' ');
+    if (name.length < 2) fail('اكتب اسمك الكامل');
+    await api.register(app.session.user, name, ui.register.reminders);
+    await startSession(app.session.user);
+  },
+  'go-to'(id) {
+    const target = $(id);
+    for (let d = target; d; d = d.parentElement?.closest('details')) if (d.tagName === 'DETAILS') d.open = true;
+    target.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
+  },
+  async 'toggle-lesson'(id) {
+    const { student } = app.session;
+    const next = !student.lessons[id];
+    await api.setLesson(student, id, next);
+    student.lessons[id] = next;
+    render();
+  },
+  async 'submit-answers'(id) {
+    const { student } = app.session;
+    const lecture = app.program.lectures[id];
+    const given = ui.answers[id] || {};
+    const answers = {};
+    for (const [i, q] of lecture.questions.entries()) {
+      const value = q.type === 'essay' ? String(given[q.id] ?? '').trim() : given[q.id];
+      if (value === undefined || value === '') fail(`أجب عن السؤال ${i + 1} أولاً`);
+      answers[q.id] = value;
+    }
+    if (!confirm('إرسال الإجابات؟ لا يمكن تعديلها بعد الإرسال.')) return;
+    await api.submitLecture(student, lecture, answers);
+    delete ui.answers[id];
+    localStorage.setItem(answersKey(), JSON.stringify(ui.answers));
+    student.answers[id] = Object.fromEntries(lecture.mcqIds.map(q => [q, answers[q]]));
+    app.keys = await api.loadStudentKeys(app.program, student);
+    done('وصلت إجاباتك، تقبل الله منك');
+  },
+  async download(id, el) {
+    const [parts, ...name] = el.dataset.extra.split('|');
+    saveAs(name.join('|'), await api.downloadFile({ id, parts: Number(parts) }));
+  },
+
+  // ---------- المحاضرات ----------
+  'new-lecture'() { ui.lecture = newLecture(app.data.plan.sections[0].id); render(); },
+  'edit-lecture'(id) {
+    ui.lecture = lectureToForm(byId(app.data.lectures, id));
+    render();
+    $('lectureForm').scrollIntoView();
+  },
+  'close-lecture'() { ui.lecture = null; render(); },
+  'add-question'() { ui.lecture.questions.push(newQuestion()); render(); },
+  'remove-question'(i) { ui.lecture.questions.splice(Number(i), 1); render(); },
+  async 'save-lecture'() {
+    const { lecture, error } = buildLecture(ui.lecture);
+    if (error) fail(error);
+    lecture.rev = ui.lecture.rev || 0;
+    await api.saveLecture(lecture, ui.lecture.by || app.session.email);
+    ui.lecture = null;
+    app.data.lectures = await api.loaders.lectures();
+    done(can('content') ? 'حُفظت المحاضرة. انشرها من تبويب «المحتوى»' : 'وصلت المحاضرة إلى الإدارة لنشرها');
+  },
+  async 'publish-lecture'(id) { await contentChanged(await api.setPublished(id, true), 'نُشرت المحاضرة'); },
+  async 'hide-lecture'(id) { await contentChanged(await api.setPublished(id, false), 'أُخفيت المحاضرة. الإجابات محفوظة ولا تُحتسب حتى تظهر من جديد'); },
+  async 'delete-lecture'(id) {
+    if (!confirm(`حذف «${byId(app.data.lectures, id).title}» نهائياً؟ لن تُحتسب إجابات الطلاب عنها.`)) return;
+    await contentChanged(await api.deleteLecture(id), 'حُذفت المحاضرة');
+  },
+
+  // ---------- الأقسام والدروس ----------
+  'add-lesson'(id) { ui.sections[id].lessons.push({ id: `on-${crypto.randomUUID()}`, title: '', date: '', time: '', url: '', file: null }); render(); },
+  'remove-lesson'(id, el) { ui.sections[id].lessons.splice(Number(el.dataset.extra), 1); render(); },
+  async 'save-section'(id) {
+    const sec = structuredClone(ui.sections[id]);
+    sec.title = sec.title.trim();
+    if (!sec.title || sec.lessons.some(l => !l.title.trim())) fail('اكتب عنوان القسم وعنوان كل درس');
+    if (sec.lessons.some(l => l.url && !safeUrl(l.url))) fail('رابط الدرس يجب أن يبدأ بـ https://');
+    sec.programWeight = clampPct(sec.programWeight);
+    sec.inPersonWeight = clampPct(sec.inPersonWeight);
+    sec.onlineWeight = 100 - sec.inPersonWeight;
+    const result = await api.saveSection(sec);
+    delete ui.sections[id];
+    await contentChanged(result, 'حُفظ القسم');
+  },
+  async 'upload-file'(path) {
+    const file = $(`${path}.pdf`).files[0];
+    if (!file) fail('اختر ملف PDF أولاً');
+    const from = Number($(`${path}.from`).value), to = Number($(`${path}.to`).value);
+    toast('جارٍ تجهيز الصفحات ورفعها…');
+    const bytes = await cutPdf(file, from, to);
+    if (bytes.length > FILE_LIMIT) fail('حجم الصفحات أكبر من 5 م.ب. اختر صفحات أقل أو نسخة أخف');
+    const title = (getPath(path).title || 'الدرس').trim().replace(/[\\/:*?"<>|]/g, ' ').slice(0, 60);
+    getPath(path).file = await api.uploadFile(bytes, `${title}.pdf`);
+    done('رُفعت الصفحات. احفظ التغييرات لتظهر');
+  },
+  'remove-file'(path) { getPath(path).file = null; render(); },
+
+  // ---------- الدرجات ----------
+  async 'grade-essay'(id) {
+    const essay = byId(app.data.essays, id);
+    const score = parseGrade(ui.grades[id] ?? essay.score);
+    if (score === null) fail('اكتب درجة بين 0 و 100');
+    await api.gradeEssay(id, score);
+    Object.assign(essay, { score, status: 'graded' });
+    done('حُفظت الدرجة وتنتظر اعتماد الإدارة');
+  },
+  async 'approve-essay'(id) {
+    const essay = byId(app.data.essays, id);
+    const student = app.data.students.find(s => s.essays[essay.questionId] === id);
+    await api.approveEssay(essay, student);
+    essay.status = 'approved';
+    student.grades[essay.questionId] = essay.score;
+    done('اعتُمدت الدرجة');
+  },
+  async 'return-essay'(id) {
+    await api.returnEssay(id);
+    byId(app.data.essays, id).status = 'pending';
+    done('أُعيدت الإجابة إلى الشيخ');
+  },
+
+  // ---------- الإعلانات ----------
+  async 'save-ad'() {
+    const { ad } = ui;
+    const title = ad.title.trim();
+    if (!title) fail('اكتب عنوان الإعلان');
+    if (ad.link && !safeUrl(ad.link)) fail('الرابط يجب أن يبدأ بـ https://');
+    const old = byId(app.data.ads, ad.id);
+    const next = { id: ad.id || `ad-${crypto.randomUUID()}`, title, text: ad.text.trim(), link: safeUrl(ad.link), image: ad.image,
+      visible: old?.visible ?? true, order: old?.order ?? Math.min(0, ...app.data.ads.map(a => a.order)) - 1, version: Date.now() };
+    await commitAds(old ? app.data.ads.map(a => (a === old ? next : a)) : [next, ...app.data.ads], [next]);
+    ui.ad = null;
+    done(old ? 'حُفظ التعديل' : 'نُشر الإعلان في الواجهة');
+  },
+  'edit-ad'(id) { ui.ad = { ...byId(app.data.ads, id) }; render(); $('adForm').scrollIntoView(); },
+  'cancel-ad'() { ui.ad = null; render(); },
+  'remove-ad-image'() { ui.ad.image = ''; render(); },
+  async 'toggle-ad'(id) {
+    const ad = byId(app.data.ads, id);
+    const next = { ...ad, visible: !ad.visible };
+    await commitAds(app.data.ads.map(a => (a === ad ? next : a)), [next]);
+    done(next.visible ? 'ظهر الإعلان في الواجهة' : 'أُخفي الإعلان');
+  },
+  async 'ad-up'(id) {
+    const list = [...app.data.ads];
+    const i = list.findIndex(a => a.id === id);
+    const upper = { ...list[i], order: list[i - 1].order }, lower = { ...list[i - 1], order: list[i].order };
+    list.splice(i - 1, 2, upper, lower);
+    await commitAds(list, [upper, lower]);
+    render();
+  },
+  async 'delete-ad'(id) {
+    if (!confirm('حذف الإعلان نهائياً؟')) return;
+    await commitAds(app.data.ads.filter(a => a.id !== id), [], id);
+    done('حُذف الإعلان');
+  },
+
+  // ---------- التذكير ----------
+  async 'publish-notice'() {
+    const text = ui.remind.text.trim();
+    if (!text) fail('اكتب الرسالة أولاً');
+    await api.setNotice(text);
+    app.program.notice = { text };
+    done(app.program.portalOpen ? 'ظهر التنبيه في صفحة الطلاب' : 'حُفظ التنبيه، ويظهر عند إظهار صفحة الطلاب');
+  },
+  async 'clear-notice'() { await api.setNotice(''); app.program.notice = null; done('أُزيل التنبيه'); },
+
+  // ---------- المالك ----------
+  async 'save-person'() {
+    const { person } = ui;
+    const email = normalizeEmail(person.email), name = person.name.trim();
+    const perms = PERMS.map(([id]) => id).filter(id => person.perms[id]);
+    if (!name || !email) fail('اكتب الاسم وإيميلاً صحيحاً');
+    if (email === app.session.email) fail('هذا إيميلك، ولديك كل الصلاحيات');
+    if (!perms.length) fail('اختر صلاحية واحدة على الأقل');
+    await api.saveRole(email, name, perms);
+    app.data.roles = await api.loaders.roles();
+    ui.person = null;
+    done('حُفظت الصلاحيات. تظهر لصاحبها عند دخوله أو تحديث الصفحة');
+  },
+  'edit-person'(id) {
+    const r = byId(app.data.roles, id);
+    ui.person = { email: id, name: r.name, editing: true, perms: Object.fromEntries(r.perms.map(p => [p, true])) };
+    render();
+    scrollTo(0, 0);
+  },
+  'cancel-person'() { ui.person = null; render(); },
+  async 'delete-person'(id) {
+    if (!confirm(`إزالة كل صلاحيات ${id}؟`)) return;
+    await api.deleteRole(id);
+    app.data.roles = app.data.roles.filter(r => r.id !== id);
+    done('أُزيلت الصلاحيات');
+  },
+  async 'toggle-student'(id) {
+    const s = byId(app.data.students, id);
+    await api.setActive(id, !s.active);
+    s.active = !s.active;
+    done(s.active ? 'فُعّل الحساب' : 'أُوقف الحساب');
+  },
+  async 'delete-student'(id) {
+    const s = byId(app.data.students, id);
+    if (!confirm(`حذف «${s.name}» وجميع إجاباته نهائياً؟`)) return;
+    await api.deleteStudent(s);
+    for (const name of ['students', 'accounts']) app.data[name] = app.data[name]?.filter(x => x.id !== id);
+    done('حُذف الحساب');
+  },
+  async 'save-settings'() {
+    const { registrationOpen, portalOpen, whatsappUrl } = ui.settings;
+    if (whatsappUrl && !safeUrl(whatsappUrl)) fail('رابط واتساب يجب أن يبدأ بـ https://');
+    const next = { registrationOpen, portalOpen, whatsappUrl: safeUrl(whatsappUrl) };
+    await api.setSettings(next);
+    app.site.registrationOpen = registrationOpen;
+    Object.assign(app.program, { portalOpen, whatsappUrl: next.whatsappUrl });
+    done('حُفظت الإعدادات');
+  },
+  async 'export-csv'() {
+    for (const n of ['lectures', 'students', 'accounts']) app.data[n] ??= await api.loaders[n]();
+    const emails = Object.fromEntries(app.data.accounts.map(a => [a.id, a.email]));
+    saveAs(`da-wa-dawa-grades-${today()}.csv`, gradesCsv(app.program, answerKeys(), app.data.students, emails), 'text/csv;charset=utf-8');
+  },
+  async 'export-all'() { saveAs(`da-wa-dawa-database-${today()}.json`, JSON.stringify(await api.exportAll(), null, 2), 'application/json'); }
+};
+
+async function commitAds(list, changed, deletedId) {
+  if (list.filter(a => a.visible).length > 8) fail('الحد 8 إعلانات ظاهرة. أخفِ إعلاناً أولاً');
+  await api.saveAds(list, changed, deletedId);
+  app.data.ads = list;
+  app.site = await api.loadSite();
+}
+
+const changes = {
+  async 'ad-image'(el) { if (el.files[0]) { ui.ad.image = await resizeImage(el.files[0]); render(); } },
+  async reminders(el) {
+    await api.setReminders(app.session.user.uid, el.checked);
+    app.session.account.reminders = el.checked;
+    toast(el.checked ? 'سيصلك التذكير على الإيميل' : 'أُوقف التذكير');
+  }
+};
+
+// ==================== الأحداث ====================
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-action]');
+  if (el) run(() => actions[el.dataset.action]?.(el.dataset.id, el), el);
+});
+
+function readBound(el) {
+  const path = el.dataset.bind;
+  if (el.type === 'radio' && !el.checked) return;
+  setPath(path, el.type === 'checkbox' ? el.checked : el.type === 'radio' ? Number(el.value) : el.value);
+  if (path.startsWith('answers.')) localStorage.setItem(answersKey(), JSON.stringify(ui.answers));
+}
+document.addEventListener('input', e => { if (e.target.dataset.bind) readBound(e.target); });
+document.addEventListener('change', e => {
+  const el = e.target;
+  if (el.dataset.change) run(() => changes[el.dataset.change](el));
+  if (!el.dataset.bind) return;
+  readBound(el);
+  if (el.dataset.bind === 'remind.session') {
+    ui.remind.text = reminderText(upcomingSessions(app.program, today()).find(s => s.id === el.value), siteUrl());
+  }
+  // روابط الإرسال مبنية على نص الرسالة، فتُحدّث بعد تعديله
+  if ('render' in el.dataset || el.dataset.bind === 'remind.text') render();
+});
+
+// ==================== التشغيل ====================
+function applyTheme(theme) {
+  const light = theme === 'light';
+  document.body.classList.toggle('theme-light', light);
+  $('themeToggleBtn').textContent = light ? '🌙' : '☀️';
+  $('themeToggleBtn').setAttribute('aria-label', light ? 'التبديل إلى الوضع الداكن' : 'التبديل إلى الوضع الفاتح');
+}
+applyTheme(localStorage.getItem(THEME_KEY) || 'dark');
+if (api.configured) {
+  api.init();
+  render();
+  api.onUser(startSession);
+} else {
+  app.ready = true;
+  render();
+}

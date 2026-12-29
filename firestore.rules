@@ -1,0 +1,165 @@
+rules_version = '2';
+// قواعد الصلاحيات للمنصة. هذه هي الحماية الفعلية، والواجهة تعرض ما تسمح به فقط.
+//
+// قبل النشر: ضع إيميل المالك مكان OWNER_EMAIL في السطر المشار إليه (بأحرف صغيرة) داخل
+// Firebase Console > Firestore > Rules. لا ترفع النسخة التي فيها الإيميل إلى GitHub.
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    function email() { return request.auth.token.email.lower(); }
+    function isOwner() {
+      return signedIn() && email() == 'OWNER_EMAIL'; // <-- إيميل المالك هنا
+    }
+    function rolePath() { return /databases/$(db)/documents/roles/$(email()); }
+    function isStaff() { return isOwner() || (signedIn() && exists(rolePath())); }
+    // الصلاحيات: teach (شيخ) content (المحتوى) grades (الدرجات) media (الإعلانات) remind (التذكير)
+    function can(perm) {
+      return isOwner() || (signedIn() && exists(rolePath()) && get(rolePath()).data.perms.hasAny([perm]));
+    }
+    function isUser(uid) { return signedIn() && request.auth.uid == uid; }
+    function studentPath(uid) { return /databases/$(db)/documents/students/$(uid); }
+    function text(v, max) { return v is string && v.size() <= max; }
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+
+    // ---------- الواجهة العامة: الإعلانات وحالة التسجيل ----------
+    match /public/site {
+      allow get: if true;
+      allow create: if isOwner();
+      allow update: if isOwner()
+        || (can('media') && changed().hasOnly(['ads']) && request.resource.data.ads.size() <= 8)
+        || (can('content') && changed().hasOnly(['outline']));
+    }
+    match /ads/{id} {
+      allow get: if resource.data.visible == true || can('media');
+      allow list, delete: if can('media');
+      allow create, update: if can('media')
+        && request.resource.data.keys().hasOnly(['title', 'text', 'link', 'image', 'visible', 'order', 'version'])
+        && text(request.resource.data.title, 120) && text(request.resource.data.text, 600)
+        && text(request.resource.data.link, 500) && request.resource.data.link.matches('(https://.*)?') && text(request.resource.data.image, 700000)
+        && request.resource.data.visible is bool;
+    }
+
+    // ---------- الأشخاص المصرح لهم: المالك وحده يضيف ويعدل ----------
+    match /roles/{mail} {
+      allow get: if signedIn() && email() == mail || isOwner();
+      allow list, delete: if isOwner();
+      allow create, update: if isOwner() && mail == mail.lower()
+        && request.resource.data.keys().hasOnly(['name', 'perms', 'owner'])
+        && (!('owner' in request.resource.data) || mail == email())
+        && request.resource.data.perms.toSet().hasOnly(['teach', 'content', 'grades', 'media', 'remind']);
+    }
+
+    // ---------- المحتوى ----------
+    // plan: الخطة الكاملة للمصرح لهم. program: ما نُشر للطلاب فقط.
+    match /config/plan {
+      allow get: if isStaff();
+      allow write: if can('content');
+    }
+    match /config/program {
+      allow get: if signedIn() && (resource.data.portalOpen == true || isStaff());
+      allow create: if isOwner();
+      allow update: if isOwner()
+        || (can('content') && changed().hasOnly(['sections', 'lectures']))
+        || (can('remind') && changed().hasOnly(['notice'])
+            && (request.resource.data.notice == null || text(request.resource.data.notice.text, 1000)));
+    }
+    match /lectures/{id} {
+      allow read: if isStaff();
+      allow create: if can('content')
+        || (can('teach') && request.resource.data.published == false && request.resource.data.by == email());
+      allow update: if can('content')
+        || (can('teach') && resource.data.by == email() && resource.data.published == false
+            && request.resource.data.published == false && request.resource.data.by == email());
+      allow delete: if can('content');
+    }
+    // الإجابات الصحيحة: لا يقرؤها الطالب إلا بعد أن يرسل إجابات المحاضرة
+    match /keys/{lectureId} {
+      allow get: if can('content') || can('grades')
+        || (signedIn() && lectureId in get(studentPath(request.auth.uid)).data.answers);
+      allow list: if can('content') || can('grades');
+      allow write: if can('content');
+    }
+    // ملفات صفحات الكتاب مقسمة إلى أجزاء صغيرة
+    match /files/{id} {
+      allow get: if signedIn();
+      allow list: if isOwner();
+      allow create, delete: if can('content') || can('teach');
+      match /parts/{n} {
+        allow get: if signedIn();
+        allow create: if (can('content') || can('teach')) && request.resource.data.data.size() <= 950000;
+        allow delete: if can('content') || can('teach');
+      }
+    }
+
+    // ---------- الحسابات: الإيميلات يقرؤها المالك وحده ----------
+    match /accounts/{uid} {
+      allow get: if isUser(uid) || isOwner();
+      allow list, delete: if isOwner();
+      allow create: if isUser(uid) && existsAfter(studentPath(uid))
+        && request.resource.data.keys().hasOnly(['email', 'reminders', 'joined'])
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.reminders is bool
+        && request.resource.data.joined == request.time;
+      allow update: if isUser(uid) && changed().hasOnly(['reminders']) && request.resource.data.reminders is bool;
+    }
+
+    // ---------- الطلاب ----------
+    match /students/{uid} {
+      allow get: if isUser(uid) || can('grades');
+      allow list: if can('grades');
+      allow delete: if isOwner();
+      allow create: if isUser(uid)
+        && get(/databases/$(db)/documents/public/site).data.registrationOpen == true
+        && existsAfter(/databases/$(db)/documents/accounts/$(uid))
+        && request.resource.data.keys().hasOnly(['name', 'active', 'answers', 'essays', 'lessons', 'grades'])
+        && validName() && request.resource.data.active == true
+        && request.resource.data.answers == {} && request.resource.data.essays == {}
+        && request.resource.data.lessons == {} && request.resource.data.grades == {};
+      allow update: if (isUser(uid) && resource.data.active == true
+            && (changesLessonsOnly() || (changed().hasOnly(['answers', 'essays', 'last']) && validSubmission())))
+        || (isOwner() && changed().hasOnly(['name', 'active']) && validName())
+        || (can('grades') && changed().hasOnly(['grades']));
+    }
+    function validName() {
+      let n = request.resource.data.name;
+      return n is string && n.size() >= 2 && n.size() <= 60;
+    }
+    function changesLessonsOnly() {
+      return changed().hasOnly(['lessons']) && request.resource.data.lessons.size() <= 200;
+    }
+    // تُرسل إجابات المحاضرة مرة واحدة، ولا يمكن تعديلها أو حذفها بعد ذلك
+    function validSubmission() {
+      let after = request.resource.data;
+      let lecture = after.last;
+      let program = get(/databases/$(db)/documents/config/program).data;
+      let answers = after.answers.diff(resource.data.answers);
+      let essays = after.essays.diff(resource.data.essays);
+      return program.portalOpen == true
+        && lecture in program.lectures && program.lectures[lecture].open == true
+        && answers.addedKeys().hasOnly([lecture]) && answers.addedKeys().size() == 1
+        && answers.changedKeys().size() == 0 && answers.removedKeys().size() == 0
+        && after.answers[lecture].keys().toSet() == program.lectures[lecture].mcqIds.toSet()
+        && essays.addedKeys() == program.lectures[lecture].essayIds.toSet()
+        && essays.changedKeys().size() == 0 && essays.removedKeys().size() == 0;
+    }
+
+    // ---------- الإجابات النصية: بلا اسم ولا معرّف للطالب ----------
+    match /essays/{id} {
+      allow read: if can('teach') || can('grades');
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['lectureId', 'questionId', 'text', 'status', 'score'])
+        && text(request.resource.data.text, 5000) && request.resource.data.text.size() > 0
+        && request.resource.data.status == 'pending' && request.resource.data.score == null
+        && getAfter(studentPath(request.auth.uid)).data.last == request.resource.data.lectureId
+        && getAfter(studentPath(request.auth.uid)).data.essays[request.resource.data.questionId] == id;
+      allow update: if (can('teach') && resource.data.status != 'approved' && changed().hasOnly(['score', 'status'])
+            && request.resource.data.status == 'graded'
+            && request.resource.data.score is number && request.resource.data.score >= 0 && request.resource.data.score <= 100)
+        || (can('grades') && changed().hasOnly(['score', 'status'])
+            && request.resource.data.status in ['pending', 'approved']);
+      allow delete: if isOwner();
+    }
+  }
+}

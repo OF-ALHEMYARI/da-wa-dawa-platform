@@ -1,0 +1,193 @@
+// رحلة كاملة في متصفح حقيقي مع محاكي Firebase. التشغيل: npm run test:e2e
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { extname } from 'node:path';
+import { createRequire } from 'node:module';
+const { chromium } = createRequire(import.meta.url)('playwright');
+const { PDFDocument } = await import('../assets/vendor/pdf-lib.js');
+
+const SHOTS = new URL('./shots/', import.meta.url).pathname;
+mkdirSync(SHOTS, { recursive: true });
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.jpg': 'image/jpeg' };
+const server = http.createServer((req, res) => {
+  const path = req.url.split('?')[0].replace(/^\/$/, '/index.html');
+  let body;
+  try { body = readFileSync(new URL(`..${path}`, import.meta.url)); } catch { res.writeHead(404).end(); return; }
+  if (path === '/index.html') body = String(body).replace('connect-src ', 'connect-src http://127.0.0.1:9099 http://127.0.0.1:8080 ');
+  if (path.endsWith('firebase-config.js')) body = "export const firebaseConfig = { apiKey: 'demo', projectId: 'demo-dawa', emulators: true };";
+  res.writeHead(200, { 'content-type': TYPES[extname(path)] || 'text/plain' }).end(body);
+}).listen(5055);
+
+const browser = await chromium.launch();
+const problems = [];
+const XSS = '"><img src=x onerror="window.PWN=1">';
+async function person(uid, email, name, viewport = { width: 1200, height: 900 }) {
+  const context = await browser.newContext({ viewport, acceptDownloads: true, locale: 'ar' });
+  const page = await context.newPage();
+  page.setDefaultTimeout(8000);
+  page.on('pageerror', e => problems.push(`${uid}: ${e.message}`));
+  page.on('console', m => { if (m.type() === 'error' && !/403|permission/i.test(m.text())) problems.push(`${uid}: ${m.text()}`); });
+  page.on('dialog', d => d.accept());
+  await page.addInitScript(t => { window.testIdToken = t; }, JSON.stringify({ sub: uid, email, email_verified: true, name }));
+  await page.goto('http://localhost:5055/');
+  const api = {
+    page,
+    act: (a, id = '') => page.click(`[data-action="${a}"]${id && `[data-id="${id}"]`}`),
+    tab: async id => { await page.click(`#nav [data-id="${id}"]`); await page.waitForFunction(() => !document.getElementById('view').textContent.includes('جارٍ التحميل')); },
+    fill: (path, v) => page.fill(`[id="${path}"]`, v),
+    toast: text => page.waitForFunction(t => document.querySelector('#toast.show')?.textContent.includes(t), text).catch(async () => { throw new Error(`toast «${text}» ≠ «${await page.textContent('#toast')}»`); }),
+    sees: text => page.waitForFunction(t => document.getElementById('view').innerText.includes(t), text).catch(async () => { throw new Error(`«${text}» غير ظاهر: ${(await page.innerText('#view')).slice(0, 500)}`); }),
+    text: () => page.innerText('#view'),
+    shot: async name => {
+      const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      if (over > 0) problems.push(`${name}: تجاوز أفقي ${over}`);
+      await page.waitForTimeout(350);
+      await page.screenshot({ path: `${SHOTS}${name}.png`, fullPage: true });
+    },
+    login: async () => { await page.click('[data-action="sign-in"]'); await page.waitForSelector('#userBox:not([hidden])'); }
+  };
+  return api;
+}
+const phone = { width: 375, height: 780 };
+
+try {
+  // الزائر: الكتاب والواجهة
+  const guest = await person('guest', 'guest@test.com', 'زائر', phone);
+  await guest.sees('الدخول بحساب Google');
+  assert.equal(await guest.page.isVisible('#nav'), false);
+  await guest.shot('landing-phone');
+  for (let i = 0; i < 3; i++) { await guest.act('book', '1'); }
+  assert.equal(await guest.page.locator('.sheet.turned').count(), 3);
+  await guest.page.waitForTimeout(1000);
+  await guest.shot('landing-phone-open');
+
+  // المالك: التهيئة عند أول دخول
+  const owner = await person('owner', 'owner@test.com', 'عمر');
+  await owner.login();
+  await owner.sees('لوحة الصدارة');
+  assert.equal(await owner.page.locator('#nav button').count(), 10);
+  await owner.tab('people');
+  for (const [name, email, perm] of [['الشيخ خالد', 'Sheikh@test.com', 'teach'], ['الإعلامي', 'media@test.com', 'media'], ['المشرف', 'admin@test.com', 'content']]) {
+    await owner.fill('person.name', name); await owner.fill('person.email', email);
+    await owner.page.check(`[id="person.perms.${perm}"]`);
+    await owner.act('save-person'); await owner.toast('حُفظت الصلاحيات'); await owner.sees(email.toLowerCase());
+  }
+  await owner.shot('people');
+
+  // الطالب: تسجيل وصفحة مخفية
+  const student = await person('st1', 'st1@test.com', 'زيد', phone);
+  await student.login();
+  await student.sees('خطوة واحدة'); await student.shot('register-phone');
+  await student.fill('register.name', `زيد ${XSS}`);
+  await student.act('register');
+  await student.sees('تم تسجيلك'); assert(!(await student.text()).includes('الدعاء سلاح'));
+  assert.equal(await student.page.isVisible('#nav'), false);
+
+  // الشيخ: محاضرة مع صفحات من الكتاب
+  const sheikh = await person('sh', 'sheikh@test.com', 'خالد');
+  await sheikh.login(); await sheikh.sees('محاضراتي');
+  assert.deepEqual(await sheikh.page.locator('#nav button').allInnerTexts(), ['المحاضرات', 'التصحيح', 'معاينة الطالب']);
+  await sheikh.act('new-lecture');
+  await sheikh.fill('lecture.title', 'لكل داء دواء'); await sheikh.fill('lecture.sheikhName', `خالد ${XSS}`);
+  await sheikh.fill('lecture.date', '2027-01-11'); await sheikh.fill('lecture.time', '20:00');
+  await sheikh.fill('lecture.questions.0.text', 'ما أول العلاج؟');
+  await sheikh.fill('lecture.questions.0.options.0', 'الغفلة'); await sheikh.fill('lecture.questions.0.options.2', 'صدق اللجوء');
+  await sheikh.act('save-lecture'); // الخيار الصحيح المحدد هو الأول
+  await sheikh.toast('وصلت المحاضرة'); await sheikh.act('edit-lecture');
+  await sheikh.page.check('#correct_0_1');
+  await sheikh.act('add-question');
+  assert.equal(await sheikh.page.inputValue('[id="lecture.title"]'), 'لكل داء دواء');
+  await sheikh.page.selectOption('[id="lecture.questions.1.type"]', 'essay');
+  await sheikh.fill('lecture.questions.1.text', 'اشرح حسن الظن'); await sheikh.fill('lecture.questions.1.modelAnswer', 'MODEL_SECRET');
+  const pdf = await PDFDocument.create();
+  for (let i = 1; i <= 12; i++) pdf.addPage([300 + i, 400]).drawText(`p${i}`);
+  await sheikh.page.setInputFiles('[id="lecture.pdf"]', { name: 'book.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await pdf.save()) });
+  await sheikh.fill('lecture.from', '3'); await sheikh.fill('lecture.to', '5');
+  await sheikh.act('upload-file'); await sheikh.toast('رُفعت الصفحات');
+  await sheikh.shot('sheikh-form');
+  await sheikh.act('save-lecture'); await sheikh.toast('وصلت المحاضرة');
+
+  // المشرف: ينشر ولا يرى الحسابات
+  const admin = await person('ad', 'admin@test.com', 'مشرف');
+  await admin.login(); await admin.sees('تنتظر النشر (1)');
+  assert.deepEqual(await admin.page.locator('#nav button').allInnerTexts(), ['المحتوى', 'معاينة الطالب']);
+  await admin.page.click('[id^="pub_"] > summary'); await admin.act('publish-lecture'); await admin.toast('نُشرت');
+  await admin.page.click('#edit_1 > summary');
+  await admin.fill('sections.1.lessons.0.url', 'javascript:alert(1)'); await admin.act('save-section', '1'); await admin.toast('https://');
+  await admin.fill('sections.1.lessons.0.url', 'https://zoom.us/j/1'); await admin.act('save-section', '1'); await admin.toast('حُفظ القسم');
+  await admin.shot('content');
+
+  // الإعلامي: صورة كبيرة تُضغط وتظهر للزائر
+  const media = await person('md', 'media@test.com', 'إعلامي');
+  await media.login(); await media.sees('إعلان جديد');
+  const png = await media.page.evaluate(() => { const c = document.createElement('canvas'); c.width = 2400; c.height = 1500; const x = c.getContext('2d'); const g = x.createLinearGradient(0, 0, 2400, 1500); g.addColorStop(0, '#7c2d12'); g.addColorStop(1, '#d4a84b'); x.fillStyle = g; x.fillRect(0, 0, 2400, 1500); x.fillStyle = '#fff'; x.font = '160px sans-serif'; x.fillText('11 يناير', 900, 800); return c.toDataURL().split(',')[1]; });
+  await media.fill('ad.title', `انطلاق البرنامج ${XSS}`); await media.fill('ad.text', 'اللقاء الأول 11 يناير');
+  await media.page.setInputFiles('#adImage', { name: 'a.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+  await media.page.waitForSelector('.ad-preview'); assert.equal(await media.page.inputValue('[id="ad.text"]'), 'اللقاء الأول 11 يناير');
+  await media.act('save-ad'); await media.toast('نُشر الإعلان'); await media.shot('ads-tab');
+  await guest.page.reload(); await guest.sees('انطلاق البرنامج'); await guest.page.waitForSelector('.ad img[src^="data:image/jpeg"]');
+  await guest.shot('landing-phone-ads');
+  await media.act('toggle-ad'); await media.toast('أُخفي'); await guest.page.reload(); await guest.sees('الدخول'); assert(!(await guest.text()).includes('انطلاق'));
+  await media.act('toggle-ad'); await media.toast('ظهر');
+
+  // المالك: إظهار صفحة الطلاب والتذكير
+  await owner.tab('settings'); await owner.page.check('[id="settings.portalOpen"]'); await owner.fill('settings.whatsappUrl', 'https://chat.whatsapp.com/abc');
+  await owner.act('save-settings'); await owner.toast('حُفظت الإعدادات');
+  await owner.page.reload(); await owner.sees('لوحة الصدارة');
+  await owner.tab('remind');
+  const wa = await owner.page.getAttribute('#waLink', 'href'); assert(decodeURIComponent(wa).includes('لكل داء دواء') && wa.startsWith('https://wa.me/?text='));
+  assert((await owner.page.getAttribute('[data-mail="0"]', 'href')).includes('bcc=st1%40test.com'));
+  await owner.act('publish-notice'); await owner.toast('ظهر التنبيه'); await owner.shot('remind');
+
+  // الطالب: يجيب، ويحمّل الصفحات، ولا تصله الإجابات قبل الإرسال
+  const seen = [];
+  student.page.on('response', async r => { if (r.url().includes(':8080')) seen.push(await r.text().catch(() => '')); });
+  await student.page.reload(); await student.sees('خطوتك التالية'); await student.shot('student-phone');
+  assert(!seen.join().includes('correctIndex') && !seen.join().includes('MODEL_SECRET'));
+  await student.act('go-to');
+  const [download] = await Promise.all([student.page.waitForEvent('download'), student.page.click('[id^="lec_"] [data-action="download"]')]);
+  const got = await PDFDocument.load(readFileSync(await download.path()));
+  assert.deepEqual(got.getPages().map(p => p.getWidth()), [303, 304, 305]);
+  await student.act('submit-answers'); await student.toast('أجب عن السؤال 1');
+  await student.page.click('.option:has-text("الغفلة")'); await student.page.fill('[id^="lec_"] textarea', `إجابتي ${XSS}`);
+  await student.page.reload(); await student.act('go-to'); assert((await student.page.inputValue('[id^="lec_"] textarea')).startsWith('إجابتي')); // المسودة محفوظة
+  await student.shot('student-phone-questions');
+  await student.act('submit-answers'); await student.toast('وصلت إجاباتك'); await student.sees('الصحيح: صدق اللجوء');
+  await student.page.click('[id="lesson_on-1-1"] [data-action="toggle-lesson"]'); await student.sees('أكملته ✓');
+
+  // التصحيح بلا أسماء ثم الاعتماد
+  await sheikh.tab('essays'); await sheikh.act('refresh'); await sheikh.sees('إجابتي'); assert(!(await sheikh.text()).includes('زيد'));
+  await sheikh.act('grade-essay'); await sheikh.toast('بين 0 و 100');
+  await sheikh.page.fill('.input-num', '80'); await sheikh.act('grade-essay'); await sheikh.toast('حُفظت الدرجة'); await sheikh.shot('essays');
+  await student.page.reload(); await student.sees('خطوتك التالية'); assert(!(await student.page.textContent('#view')).includes('درجتك: 80%'));
+  await owner.tab('grades'); await owner.act('refresh'); await owner.sees('تنتظر اعتمادك'); await owner.act('approve-essay'); await owner.toast('اعتُمدت');
+  // حضوري (0+80)/2=40، أونلاين 1/4=25، القسم 40×70%+25×30%=35.5، العام 7.1
+  await owner.sees('35.5%'); await owner.sees('7.1%'); await owner.shot('grades');
+  await student.page.reload(); await student.sees('7.1%');
+  assert((await student.page.textContent('#view')).includes('درجتك: 80%'));
+
+  // سحب القاعدة: المالك وحده
+  await owner.tab('accounts'); await owner.sees('st1@test.com'); await owner.shot('accounts');
+  const [json] = await Promise.all([owner.page.waitForEvent('download'), owner.act('export-all')]);
+  const dump = JSON.parse(readFileSync(await json.path(), 'utf8'));
+  assert.equal(dump.accounts[0].email, 'st1@test.com'); assert.equal(dump.essays.length, 1);
+  const [csv] = await Promise.all([owner.page.waitForEvent('download'), owner.act('export-csv')]);
+  assert(readFileSync(await csv.path(), 'utf8').includes('st1@test.com'));
+  await owner.act('toggle-student'); await owner.toast('أُوقف'); await student.page.reload(); await student.sees('حسابك موقوف');
+  await owner.act('delete-student'); await owner.toast('حُذف الحساب');
+
+  // الشاشات على الجوال وبالوضع الفاتح
+  await owner.page.setViewportSize(phone);
+  for (const t of ['grades', 'content', 'lectures', 'essays', 'ads', 'remind', 'people', 'accounts', 'settings', 'student']) { await owner.tab(t); await owner.shot(`phone-${t}`); }
+  await owner.act('toggle-theme'); await owner.tab('student'); await owner.shot('phone-student-light');
+  await guest.page.setViewportSize({ width: 1200, height: 800 }); await guest.page.reload(); await guest.sees('الدخول'); await guest.shot('landing-desktop');
+  await guest.act('book', '1'); await guest.act('book', '1'); await guest.page.waitForTimeout(1000); await guest.shot('landing-desktop-open');
+
+  for (const p of [guest, owner, student, sheikh, admin, media]) assert.equal(await p.page.evaluate(() => window.PWN), undefined, 'XSS');
+  assert.deepEqual(problems, []);
+  console.log('E2E OK');
+} catch (e) {
+  console.error('E2E FAIL', e, problems);
+  process.exitCode = 1;
+} finally { await browser.close(); server.close(); }
