@@ -55,7 +55,7 @@ async function person(uid, email, name, viewport = { width: 1200, height: 900 })
   };
   return api;
 }
-const GROUPS = { home: ['home', 'student'], content: ['inperson', 'online', 'sections'], students: ['grades', 'essays', 'accounts'], reach: ['ads', 'remind'], manage: ['front', 'people', 'settings'] };
+const GROUPS = { home: ['home', 'student'], content: ['inperson', 'online', 'sections'], students: ['accounts', 'grades', 'essays'], reach: ['ads', 'remind'], manage: ['front', 'people', 'settings'] };
 const phone = { width: 375, height: 780 };
 
 try {
@@ -244,11 +244,21 @@ try {
   await owner.act('refresh'); await owner.sees('اعتمادك (1)'); await owner.act('approve-essay'); await owner.toast('اعتُمدت');
   await student.page.reload(); await student.sees('أين وصل المسار؟'); assert((await student.page.textContent('#view')).includes('درجتك: 100%'));
 
+  // الدخول والوقت: دخول واحد مهما حدّث الصفحة، ثم دخول ثانٍ ووقت بعد انقطاع
+  const store = async (path, init) => (await fetch(`http://127.0.0.1:8080/v1/projects/demo-dawa/databases/(default)/documents/${path}`, { ...init, headers: { authorization: 'Bearer owner', 'content-type': 'application/json' } })).json();
+  const visits = async () => { const [doc] = (await store('activity')).documents; const [day] = Object.values(doc.fields.days.mapValue.fields); const f = day.mapValue.fields; return { doc, n: +f.n.integerValue, m: +f.m.integerValue }; };
+  const seen1 = await visits(); assert.deepEqual([seen1.n, seen1.m], [1, 0]);
+  await store(seen1.doc.name.split('/documents/')[1] + '?updateMask.fieldPaths=last', { method: 'PATCH', body: JSON.stringify({ fields: { last: { timestampValue: new Date(Date.now() - 40 * 6e4).toISOString() } } }) });
+  await student.page.evaluate(id => localStorage.setItem(`time_${id}`, String(7.5 * 6e4)), seen1.doc.name.split('/').at(-1));
+  await student.page.reload(); await student.sees('أين وصل المسار؟'); await student.page.waitForTimeout(800);
+  const seen2 = await visits(); assert.deepEqual([seen2.n, seen2.m], [2, 7]);
+
   // سحب القاعدة: المالك وحده
-  await owner.tab('accounts'); await owner.sees('st1@test.com');
-  await owner.page.click('[id="accountSearch"]'); await owner.page.keyboard.type('غير موجود'); await owner.sees('لا توجد نتائج');
-  await owner.fill('accountSearch', 'ST1@'); await owner.sees('زيد'); await owner.fill('accountSearch', '');
-  await owner.page.click('[id^="acc_"] > summary'); await owner.sees('لكل داء دواء'); await owner.shot('accounts');
+  await owner.tab('accounts'); await owner.act('refresh'); await owner.page.waitForTimeout(400); await owner.sees('آخر دخول اليوم');
+  await owner.page.click('[id="list.search"]'); await owner.page.keyboard.type('غير موجود'); await owner.sees('لا توجد نتائج');
+  await owner.fill('list.search', 'ST1@'); await owner.sees('زيد'); await owner.fill('list.search', '');
+  await owner.page.selectOption('[id="list.track"]', 'online'); await owner.sees('لا توجد نتائج'); await owner.page.selectOption('[id="list.track"]', ''); await owner.sees('آخر دخول اليوم');
+  await owner.page.click('[id^="acc_"] > summary'); await owner.sees('لكل داء دواء'); await owner.sees('st1@test.com'); await owner.sees('مرات الدخول'); await owner.sees('7 د'); await owner.shot('accounts');
   owner.answer = 'زيد بن ثابت'; await owner.act('rename-student'); await owner.toast('عُدّل الاسم'); await owner.sees('زيد بن ثابت');
   const [csv] = await Promise.all([owner.page.waitForEvent('download'), owner.act('export-csv')]);
   assert(readFileSync(await csv.path(), 'utf8').includes('st1@test.com'));
@@ -264,7 +274,7 @@ try {
   assert.equal(await owner.page.locator('.perms input:checked').count(), await owner.page.locator('.perms input').count()); await owner.shot('person-form');
   await owner.act('save-person'); await owner.toast('حُفظت الصلاحيات'); await owner.sees('helper@test.com'); await owner.sees('مدير البرنامج'); await owner.tab('grades');
   const helper = await person('hp', 'helper@test.com', 'مساعد'); await helper.login(); await helper.sees('حالة المنصة');
-  await helper.tab('grades'); assert.deepEqual(await helper.subnav(), ['الترتيب', 'التصحيح']);
+  await helper.tab('grades'); assert.deepEqual(await helper.subnav(), ['الطلاب', 'الترتيب', 'التصحيح']); await helper.tab('accounts'); assert.equal(await helper.page.locator('[data-action="delete-student"], [data-action="export-csv"]').count(), 0);
   await helper.tab('settings'); assert.equal(await helper.page.locator('[data-action="export-all"]').count(), 0); await helper.act('save-settings'); await helper.toast('حُفظت الإعدادات');
   await helper.tab('front'); await helper.act('save-front'); await helper.toast('حُفظت الواجهة');
   const ask = async (name, email) => { await helper.tab('people'); await helper.act('new-person'); await helper.fill('person.name', name); await helper.fill('person.email', email); await helper.page.selectOption('[id="person.preset"]', ''); await helper.fill('person.title', 'مساعد الشيخ'); await helper.page.click('[data-action="all-perms"][data-id=""]'); await helper.page.check('[id="person.perms.teach"]');

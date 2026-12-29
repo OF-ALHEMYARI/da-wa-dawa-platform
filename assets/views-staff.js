@@ -1,5 +1,5 @@
 // لوحة الإدارة. كل شخص يرى الصفحات التي مُنح صلاحيتها، والقواعد في firestore.rules تفرض ذلك.
-import { formatDate, gmailLinks, hasContent, html, rankStudents, reminderText, searchKey, studentMetrics, upcomingSessions, whatsappLink } from './core.js';
+import { activitySummary, dayDate, dayNumber, formatDate, formatLast, formatMinutes, formatTime, gmailLinks, hasContent, html, rankStudents, reminderText, searchKey, studentMetrics, trackOf, TRACKS, upcomingSessions, whatsappLink } from './core.js';
 import { DEFAULT_LOGO } from './defaults.js';
 import { heroView, studentView } from './views-public.js';
 import { app, area, button, can, check, fileButton, icon, input, isOwner, isStaff, lectureCard, muted, pill, select, siteUrl, stat, texts, today, ui } from './ui.js';
@@ -7,7 +7,7 @@ import { app, area, button, can, check, fileButton, icon, input, isOwner, isStaf
 export const PERMS = [
   ['content', 'المحتوى', 'المحاضرات الحضورية والدروس الأونلاين والأقسام وصفحات الكتاب: إضافة وتعديل ونشر وإخفاء'],
   ['teach', 'التدريس', 'إضافة محاضراته، وتصحيح الإجابات النصية بلا أسماء'],
-  ['grades', 'الطلاب والدرجات', 'أسماء الطلاب وإجاباتهم ودرجاتهم وترتيبهم، واعتماد التصحيح'],
+  ['grades', 'الطلاب والدرجات', 'أسماء الطلاب ومساراتهم ودخولهم وإجاباتهم ودرجاتهم، واعتماد التصحيح'],
   ['media', 'الإعلانات', 'رفع الصور والإعلانات في الصفحة الرئيسية'],
   ['remind', 'التذكير', 'نشر التنبيهات وإرسالها بواتساب'],
   ['front', 'الواجهة', 'اسم المنصة وشعارها ونصوص الصفحة الرئيسية والكتاب'],
@@ -34,16 +34,16 @@ const TABS = [
   { id: 'inperson', group: 'content', label: 'المسار الحضوري', perms: ['content', 'teach'], needs: () => ['plan', 'lectures'], view: inPersonView },
   { id: 'online', group: 'content', label: 'المسار الأونلاين', perms: ['content'], needs: () => ['plan', 'lectures'], view: onlineView },
   { id: 'sections', group: 'content', label: 'الأقسام', perms: ['content'], needs: () => ['plan', 'lectures'], view: sectionsView },
+  { id: 'accounts', group: 'students', label: 'الطلاب', perms: ['grades'], needs: () => ['lectures', 'students', 'activity', ...(isOwner() ? ['accounts'] : [])], view: accountsView },
   { id: 'grades', group: 'students', label: 'الترتيب', perms: ['grades'], needs: () => ['lectures', 'students'], view: gradesView },
   { id: 'essays', group: 'students', label: 'التصحيح', perms: ['teach', 'grades'], needs: () => ['lectures', 'essays', ...(can('grades') ? ['students'] : [])], view: essaysView },
-  { id: 'accounts', group: 'students', label: 'الحسابات', owner: true, needs: () => ['lectures', 'students', 'accounts'], view: accountsView },
   { id: 'ads', group: 'reach', label: 'الإعلانات', perms: ['media'], needs: () => ['ads'], view: adsTabView },
   { id: 'remind', group: 'reach', label: 'التذكير', perms: ['remind'], needs: () => (isOwner() ? ['students', 'accounts'] : []), view: remindView },
   { id: 'front', group: 'manage', label: 'الواجهة', perms: ['front'], view: frontView },
   { id: 'people', group: 'manage', label: 'الصلاحيات', perms: ['people'], needs: () => ['requests', ...(isOwner() ? ['roles'] : [])], view: peopleView },
   { id: 'settings', group: 'manage', label: 'الإعدادات', perms: ['settings'], view: settingsView }
 ];
-export const myTabs = () => (isStaff() ? TABS.filter(t => (t.owner ? isOwner() : !t.perms || t.perms.some(can))) : []);
+export const myTabs = () => (isStaff() ? TABS.filter(t => !t.perms || t.perms.some(can)) : []);
 export const myGroups = () => GROUPS.map(g => ({ ...g, tabs: myTabs().filter(t => t.group === g.id) })).filter(g => g.tabs.length);
 
 const badge = n => n > 0 && html` <span class="badge" aria-label="طلبات تنتظر موافقتك">${n}</span>`;
@@ -68,8 +68,7 @@ const table = (label, head, rows) => html`<div class="table-wrap" tabindex="0" r
 
 // ==================== الرئيسية ====================
 function homeNeeds() {
-  return [...(can('content') || can('teach') || can('grades') ? ['lectures'] : []), ...(can('teach') || can('grades') ? ['essays'] : []),
-    ...(can('grades') ? ['students'] : []), ...(isOwner() ? ['requests'] : [])];
+  return [...(can('content') ? ['lectures'] : []), ...(can('teach') || can('grades') ? ['counts'] : []), ...(isOwner() ? ['requests'] : [])];
 }
 const gradedEssays = () => data().essays.filter(e => e.status === 'graded' && essayOwner(e));
 
@@ -77,20 +76,17 @@ function homeView() {
   const { program, session } = app;
   const tasks = [
     isOwner() && [data().requests.length, 'طلبات إضافة أشخاص تنتظر موافقتك', 'people'],
-    can('grades') && [gradedEssays().length, 'درجات تنتظر اعتمادك', 'essays'],
-    can('teach') && [data().essays.filter(e => e.status === 'pending').length, 'إجابات تنتظر التصحيح', 'essays'],
+    can('grades') && [data().counts.graded, 'درجات تنتظر اعتمادك', 'essays'],
+    can('teach') && [data().counts.pending, 'إجابات تنتظر التصحيح', 'essays'],
     can('content') && [data().lectures.filter(l => !l.published).length, 'محاضرات تنتظر النشر', 'inperson']
   ].filter(t => t && t[0] > 0);
   const next = upcomingSessions(program, today())[0];
-  const ranked = can('grades') && rankStudents(program, answerKeys(), data().students);
   return html`
     <section class="card"><div class="row-between"><h2>أهلاً ${session.role.name}</h2>${roleTitle(session.role) && pill('info', roleTitle(session.role))}</div>
       ${tasks.length === 0 && muted('لا شيء ينتظرك الآن.')}
       ${tasks.map(([n, text, tab]) => html`<div class="list-row"><span class="section-number">${n}</span><span class="grow">${text}</span>${button('tab', 'فتح', { id: tab, small: true })}</div>`)}</section>
-    ${ranked && html`<div class="grid-3">
-      ${stat(ranked.length, 'الطلاب')}
-      ${stat(`${ranked.length ? Math.round(ranked.reduce((a, s) => a + s.overallPct, 0) / ranked.length) : 0}%`, 'متوسط الإنجاز')}
-      ${stat(Object.keys(program.lectures).length, 'المحاضرات المنشورة')}</div>`}
+    ${can('grades') && html`<div class="grid-3">
+      ${stat(data().counts.total, 'الطلاب')}${stat(data().counts.today, 'دخلوا اليوم')}${stat(Object.keys(program.lectures).length, 'المحاضرات المنشورة')}</div>`}
     <div class="grid-2">
       <section class="card"><h2>الموعد القادم</h2>
         ${next ? html`<p><strong>${next.title}</strong><br><small class="muted">${next.kind === 'online' ? 'أونلاين' : 'حضوري'}، ${formatDate(next.date, next.time)}</small></p>` : muted('لا توجد مواعيد قادمة.')}
@@ -343,7 +339,7 @@ function sendLinks() {
 // أجزاء تُحدَّث أثناء الكتابة دون إعادة عرض الصفحة، فلا يضيع مكان المؤشر: بداية المسار ثم العنصر ثم محتواه
 export const LIVE = [
   ['remind.text', 'sendLinks', sendLinks],
-  ['accountSearch', 'accountList', accountList],
+  ['list.', 'accountList', accountList],
   ['front.', 'frontPreview', frontPreview]
 ];
 
@@ -405,33 +401,44 @@ export const requestAlert = () => isOwner() && data().requests?.length > 0 && ui
   <section class="notice-card row-between"><div><strong>لديك ${data().requests.length === 1 ? 'طلب إضافة شخص' : `${data().requests.length} طلبات إضافة أشخاص`}</strong>
     <p>${data().requests.map(r => r.name).slice(0, 3).join('، ')}: لا تعمل الصلاحيات قبل موافقتك.</p></div>${button('review-requests', 'مراجعة', { small: true })}</section>`;
 
+// ==================== الطلاب ====================
+// الأسماء والمسارات والدخول لمن له صلاحية «الطلاب والدرجات». الإيميلات وإيقاف الحسابات وحذفها للمالك وحده
 const LIST_LIMIT = 100;
+const SORTS = [['name', 'الاسم'], ['last', 'آخر دخول'], ['minutes', 'الأكثر وقتاً'], ['score', 'الأعلى إنجازاً']];
 function accountsView() {
-  return html`<section class="card"><div class="row-between"><h2>حسابات الطلاب (${data().students.length})</h2><div class="actions">
-      ${button('refresh', 'تحديث', { small: true, kind: 'outline' })}${button('export-csv', 'تصدير إلى Excel', { small: true, kind: 'outline' })}</div></div>
-    ${muted('هذه الصفحة لك وحدك. لا يستطيع بقية المصرح لهم قراءة الإيميلات.')}
-    ${data().students.length > 0 && input('accountSearch', 'ابحث بالاسم أو الإيميل', { type: 'search' })}
+  const { students, activity } = data();
+  const now = Date.now(), ago = s => dayNumber(now) - dayNumber(activity.get(s.id)?.last || 0);
+  return html`<div class="grid-3">${stat(students.length, 'الطلاب')}${stat(students.filter(s => ago(s) === 0).length, 'دخلوا اليوم')}${stat(students.filter(s => ago(s) >= 7).length, 'غائبون منذ أسبوع')}</div>
+    <section class="card"><div class="row-between"><h2>الطلاب</h2><div class="actions">
+      ${button('refresh', 'تحديث', { small: true, kind: 'outline' })}${isOwner() && button('export-csv', 'تصدير إلى Excel', { small: true, kind: 'outline' })}</div></div>
+    ${students.length > 0 && html`<div class="grid-3 filters">${input('list.search', isOwner() ? 'ابحث بالاسم أو الإيميل' : 'ابحث بالاسم', { type: 'search' })}
+      ${select('list.track', 'المسار', [['', 'كل المسارات'], ...Object.entries(TRACKS)])}${select('list.sort', 'الترتيب', SORTS)}</div>`}
     <div id="accountList">${accountList()}</div>
+    ${muted('الوقت هو مدة استخدام المنصة نفسها. لا يشمل مشاهدة الدرس في Zoom أو YouTube لأنها خارج المنصة.')}
+    ${isOwner() && muted('الإيميلات لك وحدك، ولا يراها بقية الفريق.')}
   </section>`;
 }
 function accountList() {
-  const { students, accounts } = data();
+  const { students, accounts, activity } = data();
   if (students.length === 0) return muted('لم يسجل أي طالب بعد.');
-  const byId = new Map(accounts.map(a => [a.id, a]));
-  const query = searchKey(ui.accountSearch);
-  const found = students.filter(s => !query || searchKey(s.name).includes(query) || byId.get(s.id)?.email.includes(query))
-    .sort((a, b) => a.name.localeCompare(b.name, 'ar'));
-  const keys = answerKeys();
+  const byId = new Map((accounts || []).map(a => [a.id, a]));
+  const query = searchKey(ui.list.search), keys = answerKeys(), { sort, track } = ui.list;
+  const found = students.filter(s => (!track || trackOf(s) === track) && (!query || searchKey(s.name).includes(query) || byId.get(s.id)?.email.includes(query)))
+    .map(s => ({ s, seen: activity.get(s.id), sum: activitySummary(activity.get(s.id)), score: studentMetrics(app.program, keys, s).overallPct }))
+    .sort((a, b) => (sort === 'last' ? (b.seen?.last || 0) - (a.seen?.last || 0) : sort === 'minutes' ? b.sum.minutes - a.sum.minutes : sort === 'score' ? b.score - a.score : 0)
+      || a.s.name.localeCompare(b.s.name, 'ar'));
   return html`${found.length === 0 && muted('لا توجد نتائج.')}
-    ${found.slice(0, LIST_LIMIT).map(s => {
-      const account = byId.get(s.id), { overallPct } = studentMetrics(app.program, keys, s);
-      const lectures = Object.values(app.program.lectures).filter(l => s.answers[l.id]);
-      return html`<details class="q-block" id="acc_${s.id}"><summary><span class="grow">${s.name}<br><bdi class="muted">${account?.email}</bdi></span>${s.active ? html`<span class="accent">${overallPct}%</span>` : pill('pending', 'موقوف')}</summary>
-        <ul><li>تاريخ التسجيل: ${account?.joined ? formatDate(account.joined.toDate().toLocaleDateString('en-CA')) : 'غير معروف'}</li>
-          <li>التذكير بالإيميل: ${account?.reminders ? 'موافق' : 'غير موافق'}</li>
+    ${found.slice(0, LIST_LIMIT).map(({ s, seen, sum, score }) => {
+      const account = byId.get(s.id), lectures = Object.values(app.program.lectures).filter(l => s.answers[l.id]);
+      return html`<details class="q-block" id="acc_${s.id}"><summary><span class="grow">${s.name}<br><small class="muted">${TRACKS[trackOf(s)]}، ${seen ? `آخر دخول ${formatLast(seen.last, Date.now())}` : 'لم يدخل بعد'}</small></span>${s.active ? html`<span class="accent">${score}%</span>` : pill('pending', 'موقوف')}</summary>
+        <div class="grid-3 mt">${stat(sum.visits, 'مرات الدخول')}${stat(sum.days, 'أيام الدخول')}${stat(formatMinutes(sum.minutes), 'الوقت')}</div>
+        ${sum.days > 0 && table('سجل الدخول', ['اليوم', 'أول دخول', 'المرات', 'الوقت'], Object.entries(seen.days).sort(([a], [b]) => b - a).map(([day, v]) => html`
+          <tr><td>${formatDate(dayDate(day))}</td><td>${formatTime(v.first.toMillis())}</td><td>${v.n}</td><td>${formatMinutes(v.m)}</td></tr>`))}
+        <ul>${account && html`<li>الإيميل: <bdi>${account.email}</bdi></li><li>تاريخ التسجيل: ${account.joined ? formatDate(account.joined.toDate().toLocaleDateString('en-CA')) : 'غير معروف'}</li>
+          <li>التذكير بالإيميل: ${account.reminders ? 'موافق' : 'غير موافق'}</li>`}
           <li>الدروس الأونلاين المكتملة: ${Object.values(s.lessons).filter(Boolean).length}</li>
           <li>المحاضرات التي أجاب عنها: ${lectures.length ? lectures.map(l => l.title).join('، ') : 'لا شيء بعد'}</li></ul>
-        <div class="actions">${button('rename-student', 'تعديل الاسم', { id: s.id, small: true, kind: 'outline' })}${button('toggle-student', s.active ? 'إيقاف الحساب' : 'تفعيل الحساب', { id: s.id, small: true, kind: 'outline' })}${button('delete-student', 'حذف', { id: s.id, small: true, kind: 'danger' })}</div></details>`;
+        ${isOwner() && html`<div class="actions">${button('rename-student', 'تعديل الاسم', { id: s.id, small: true, kind: 'outline' })}${button('toggle-student', s.active ? 'إيقاف الحساب' : 'تفعيل الحساب', { id: s.id, small: true, kind: 'outline' })}${button('delete-student', 'حذف', { id: s.id, small: true, kind: 'danger' })}</div>`}</details>`;
     })}
     ${found.length > LIST_LIMIT && muted(`يظهر أول ${LIST_LIMIT} من ${found.length}. استخدم البحث للوصول إلى البقية.`)}`;
 }

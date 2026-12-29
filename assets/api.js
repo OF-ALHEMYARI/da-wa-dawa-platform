@@ -1,7 +1,7 @@
 // كل تعامل مع Firebase يمر من هنا.
 import * as fb from './vendor/firebase.js';
 import { firebaseConfig } from './firebase-config.js';
-import { buildKey, buildProgram, uid } from './core.js';
+import { buildKey, buildProgram, dayNumber, dayStart, uid } from './core.js';
 import { defaultPlan, newSection } from './defaults.js';
 
 export const configured = Boolean(firebaseConfig);
@@ -117,6 +117,15 @@ export const setTrack = (id, track) => fb.updateDoc(ref(`students/${id}`), { tra
 export const setLesson = (student, lessonId, done) => fb.updateDoc(ref(`students/${student.id}`),
   { [`lessons.${lessonId}`]: done });
 
+// دخول الطالب ووقته (assets/activity.js)
+const readActivity = a => a && { ...a, last: a.last.toMillis() };
+export const loadActivity = async id => readActivity(await get(`activity/${id}`));
+export function saveActivity(id, { key, next, isFirst, isNewDay }) {
+  const last = fb.serverTimestamp(), day = { ...next, first: last };
+  if (isFirst) return fb.setDoc(ref(`activity/${id}`), { last, days: { [key]: day } });
+  return fb.updateDoc(ref(`activity/${id}`), isNewDay ? { last, [`days.${key}`]: day } : { last, [`days.${key}.n`]: next.n, [`days.${key}.m`]: next.m });
+}
+
 // answers: رقم الخيار للاختيارات، ونص للإجابة النصية
 export async function submitLecture(student, lecture, answers) {
   const mcq = Object.fromEntries(lecture.mcqIds.map(id => [id, answers[id]]));
@@ -155,8 +164,18 @@ export const loaders = {
   essays: () => list('essays'),
   accounts: () => list('accounts'),
   roles: () => list('roles'),
+  activity: async () => new Map((await list('activity')).map(a => [a.id, readActivity(a)])),
   ads: async () => (await list('ads')).sort((a, b) => a.order - b.order)
 };
+
+// أعداد الصفحة الرئيسية تُطلب من الخادم مباشرة، فلا تُقرأ بيانات كل الطلاب لعرض رقم
+const count = async (name, ...filter) => (await fb.getCount(fb.query(fb.collection(db, name), ...filter))).data().count;
+export async function loadCounts({ students, essays }) {
+  const [total, today, graded, pending] = await Promise.all([
+    students && count('students'), students && count('activity', fb.where('last', '>=', new Date(dayStart(dayNumber(Date.now()))))),
+    essays && count('essays', fb.where('status', '==', 'graded')), essays && count('essays', fb.where('status', '==', 'pending'))]);
+  return { total, today, graded, pending };
+}
 
 const stop = message => { throw Object.assign(new Error(message), { userMessage: message }); };
 // أي تغيير في المحتوى يبدأ من أحدث نسخة في الخادم، ثم يعيد نشر ما يراه الطلاب في العملية نفسها
@@ -278,6 +297,7 @@ export const setActive = (id, active) => fb.updateDoc(ref(`students/${id}`), { a
 export const deleteStudent = student => commit(b => {
   b.delete(`students/${student.id}`);
   b.delete(`accounts/${student.id}`);
+  b.delete(`activity/${student.id}`);
   Object.values(student.essays).forEach(id => b.delete(`essays/${id}`));
 });
 export const setSettings = ({ registrationOpen, portalOpen, whatsappUrl }) => commit(b => {
@@ -285,7 +305,7 @@ export const setSettings = ({ registrationOpen, portalOpen, whatsappUrl }) => co
   b.update('config/program', { portalOpen, whatsappUrl });
 });
 export async function exportAll() {
-  const names = ['students', 'accounts', 'essays', 'lectures', 'keys', 'roles', 'requests', 'ads'];
+  const names = ['students', 'accounts', 'activity', 'essays', 'lectures', 'keys', 'roles', 'requests', 'ads'];
   const [site, plan, program, ...lists] = await Promise.all([
     get('public/site'), get('config/plan'), get('config/program'), ...names.map(list)]);
   return { exportedAt: new Date().toISOString(), site, plan, program, ...Object.fromEntries(names.map((n, i) => [n, lists[i]])) };

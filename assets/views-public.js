@@ -94,7 +94,7 @@ export function registerView() {
           <span>${label}<small class="muted block">${hint}</small></span></label>`)}</fieldset>
       ${check('register.reminders', 'أرسلوا لي تذكيراً بالدروس على الإيميل', app.session.email)}
       <div class="actions">${button('register', 'إكمال التسجيل')}</div>
-      ${muted('يظهر اسمك ودرجاتك لإدارة البرنامج فقط، ويصحح الشيخ إجاباتك بلا اسم.')}
+      ${muted('يظهر اسمك ودرجاتك وأوقات دخولك لإدارة البرنامج فقط، ويصحح الشيخ إجاباتك بلا اسم.')}
     </section>`;
 }
 

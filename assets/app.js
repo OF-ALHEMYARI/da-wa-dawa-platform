@@ -6,6 +6,7 @@ import { DEFAULT_LOGO } from './defaults.js';
 import { landingView, registerView, studentView, verifyView } from './views-public.js';
 import { answerKeys, blankPerson, frontDraft, LIVE, myGroups, myTabs, navView, PERMS, personFrom, presetPerms, requestAlert, requestList, subnavView } from './views-staff.js';
 import { mountBook, mountTilt, turn } from './book.js';
+import { startActivity, stopActivity } from './activity.js';
 
 const THEME_KEY = 'da_wa_dawa_theme';
 const BRAND_KEY = 'da_wa_dawa_brand';
@@ -23,7 +24,11 @@ function currentView() {
   }
   return app.session.student ? studentView(false) : registerView();
 }
-const load = name => (name === 'requests' ? api.loadRequests(isOwner() ? '' : app.session.email) : api.loaders[name]());
+const load = name => {
+  if (name === 'requests') return api.loadRequests(isOwner() ? '' : app.session.email);
+  if (name === 'counts') return api.loadCounts({ students: can('grades') || can('contests'), essays: can('teach') || can('grades') });
+  return api.loaders[name]();
+};
 const tabNeeds = tab => tab.needs?.() || [];
 const currentTab = () => myTabs().find(t => t.id === ui.tab) || myTabs()[0];
 
@@ -87,7 +92,7 @@ async function openTab(id, force = false) {
   ui.tab = tab.id;
   ui.last[tab.group] = tab.id;
   render();
-  const missing = tabNeeds(tab).filter(n => force || !app.data[n]);
+  const missing = tabNeeds(tab).filter(n => force || !app.data[n] || n === 'counts');
   if (!missing.length) return;
   const loaded = await Promise.all(missing.map(load));
   missing.forEach((n, i) => { app.data[n] = loaded[i]; });
@@ -131,6 +136,7 @@ async function startSession(user) {
   }
   app.ready = true;
   render();
+  if (app.session?.student?.active) startActivity(user.uid); else stopActivity();
   if (app.session && isStaff() && !app.error) await run(() => openTab(ui.tab));
   checkRequests();
 }
@@ -537,9 +543,9 @@ const actions = {
   'cancel-front'() { ui.front = null; render(); },
   'reset-logo'() { ui.front.logo = ''; render(); },
   async 'export-csv'() {
-    for (const n of ['lectures', 'students', 'accounts']) app.data[n] ??= await api.loaders[n]();
+    for (const n of ['lectures', 'students', 'accounts', 'activity']) app.data[n] ??= await api.loaders[n]();
     const emails = Object.fromEntries(app.data.accounts.map(a => [a.id, a.email]));
-    saveAs(`da-wa-dawa-grades-${today()}.csv`, gradesCsv(app.program, answerKeys(), app.data.students, emails), 'text/csv;charset=utf-8');
+    saveAs(`da-wa-dawa-grades-${today()}.csv`, gradesCsv(app.program, answerKeys(), app.data.students, emails, app.data.activity), 'text/csv;charset=utf-8');
   },
   async 'export-all'() { saveAs(`da-wa-dawa-database-${today()}.json`, JSON.stringify(await api.exportAll(), null, 2), 'application/json'); }
 };

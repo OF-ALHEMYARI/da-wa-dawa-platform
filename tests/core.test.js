@@ -109,3 +109,14 @@ test('مسار واحد: تُحسب النسبة منه وحده، وخطوات 
   assert.deepEqual([Core.trackPosition(steps, 'online', '2027-01-01')].map(p => [p.step.id, p.started]), [['a', false]]);
   assert.equal(Core.trackPosition([], 'online', '2027-01-01'), null);
 });
+
+test('الدخول والوقت: مجموع المدة المطلوبة، واليوم بتوقيت +3', () => {
+  assert.equal(Core.dayDate(Core.dayNumber(Date.parse('2027-01-10T21:30:00Z'))), '2027-01-11');
+  assert.equal(Core.dayNumber(Core.dayStart(20000)), 20000); assert.equal(Core.dayNumber(Core.dayStart(20000) - 1), 19999);
+  const d = Core.dayNumber(Date.parse('2027-01-11T10:00:00Z'));
+  const activity = { days: { [d]: { n: 2, m: 40 }, [d + 1]: { n: 1, m: 25 }, [d + 9]: { n: 1, m: 5 } } };
+  assert.deepEqual(Core.activitySummary(activity), { days: 3, visits: 4, minutes: 70 });
+  assert.deepEqual(Core.activitySummary(activity, '2027-01-12', '2027-01-19'), { days: 1, visits: 1, minutes: 25 });
+  assert.deepEqual(Core.activitySummary(undefined), { days: 0, visits: 0, minutes: 0 });
+  assert.equal(Core.formatMinutes(70), '1 س 10 د'); assert.equal(Core.formatLast(Date.parse('2027-01-11T15:41:00Z'), Date.parse('2027-01-11T16:00:00Z')), 'اليوم 18:41');
+});

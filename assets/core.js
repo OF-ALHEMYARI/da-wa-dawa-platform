@@ -109,6 +109,25 @@ export function trackPosition(steps, kind, today) {
   return now ? { step: now, started: true } : dated[0] ? { step: dated[0], started: false } : null;
 }
 
+// ---------- دخول الطلاب ووقتهم ----------
+// اليوم رقم بتوقيت +3 (تركيا واليمن والسعودية)، كما في القواعد
+export const dayNumber = ms => Math.floor((ms + 108e5) / 864e5);
+export const dayStart = day => day * 864e5 - 108e5;
+export const dayDate = day => new Date(day * 864e5).toISOString().slice(0, 10);
+const dateDay = date => Date.parse(`${date}T00:00:00Z`) / 864e5;
+// activity: { last, days: { رقم اليوم: { n مرات الدخول، m الدقائق، first أول دخول } } }. المدة من تاريخ إلى تاريخ، وكلاهما اختياري
+export function activitySummary(activity, from = '', to = '') {
+  const days = Object.entries(activity?.days || {}).filter(([d]) => (!from || d >= dateDay(from)) && (!to || d <= dateDay(to)));
+  const sum = key => days.reduce((a, [, v]) => a + v[key], 0);
+  return { days: days.length, visits: sum('n'), minutes: sum('m') };
+}
+export const formatMinutes = m => (m >= 60 ? `${Math.floor(m / 60)} س ${m % 60} د` : `${m} د`);
+export const formatTime = ms => new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Etc/GMT-3' }).format(ms);
+export function formatLast(ms, now) {
+  const day = dayNumber(ms), today = dayNumber(now);
+  return `${day === today ? 'اليوم' : day === today - 1 ? 'أمس' : formatDate(dayDate(day))} ${formatTime(ms)}`;
+}
+
 // ---------- محرك النسب ----------
 // درجة الاختيارات من مفتاح الإجابة، ودرجة النصي من grades بعد اعتماد الإدارة
 export function questionScore(student, keys, lecture, q) {
@@ -217,10 +236,13 @@ export function toCsv(rows) {
   };
   return '\ufeff' + rows.map(r => r.map(cell).join(',')).join('\r\n');
 }
-export function gradesCsv(program, keys, students, emails = {}) {
+export function gradesCsv(program, keys, students, emails = {}, activity = new Map()) {
   return toCsv([
-    ['المركز', 'الطالب', 'الإيميل', ...program.sections.map(s => `${s.title} (%)`), 'النسبة العامة (%)'],
-    ...rankStudents(program, keys, students).map(st =>
-      [st.rank, st.name, emails[st.id] || '', ...st.breakdown.map(b => b.sectionTotalPct), st.overallPct])
+    ['المركز', 'الطالب', 'الإيميل', 'المسار', ...program.sections.map(s => `${s.title} (%)`), 'النسبة العامة (%)', 'أيام الدخول', 'مرات الدخول', 'الدقائق', 'آخر دخول'],
+    ...rankStudents(program, keys, students).map(st => {
+      const seen = activity.get(st.id), { days, visits, minutes } = activitySummary(seen);
+      return [st.rank, st.name, emails[st.id] || '', TRACKS[trackOf(st)], ...st.breakdown.map(b => b.sectionTotalPct), st.overallPct,
+        days, visits, minutes, seen ? `${dayDate(dayNumber(seen.last))} ${formatTime(seen.last)}` : ''];
+    })
   ]);
 }
