@@ -2,7 +2,7 @@
 // الدوال التي تعيد { title, body, foot… } هي نوافذ سجل واحد (طالب، دورة، محاضرة…)، والبقية قوائم.
 import { activitySummary, CRITERIA, dayDate, dayNumber, formatDate, formatLast, formatMinutes, formatTime, gmailLinks, hasContent, html, rankContest, rankStudents, reminderText, searchKey, sheikhList, studentMetrics, trackOf, TRACKS, upcomingSessions, whatsappLink } from './core.js';
 import { BOOK, DEFAULT_LOGO } from './defaults.js';
-import { heroView, topicsView } from './views-public.js';
+import { landingView } from './landing.js';
 import { app, area, avatar, bar, button, can, check, fileButton, filePicker, icon, input, isOwner, lectureCard, muted, pill, select, siteUrl, stat, texts, today, ui } from './ui.js';
 
 export const PERMS = [
@@ -456,24 +456,30 @@ export function requestList() {
     })}</section>`;
 }
 // ==================== الواجهة والإعدادات ====================
+const group = (id, title, body, open) => html`<details class="q-block" id="front_${id}" ${open && html`open`}><summary><span class="grow">${title}</span></summary>${body}</details>`;
 export function frontView() {
   ui.front ??= { ...texts(), logo: app.site.logo || '', showBook: !app.site.hideBook };
   const custom = Boolean(ui.front.logo);
   return html`
     <section class="card"><h2>النصوص والشعار</h2>
       ${muted('الحقل الذي تتركه فارغاً لا يظهر في الموقع. لا يتغير شيء عند الزوار قبل الحفظ.')}
-      <h3>أعلى الموقع</h3>
-      ${input('front.title', 'اسم المنصة', { max: 80 })}${input('front.subtitle', 'السطر تحت الاسم', { max: 120 })}
-      <div class="logo-row"><img class="brand-logo" src="${ui.front.logo || DEFAULT_LOGO}" alt="الشعار الحالي">${filePicker('logoFile', 'تغيير الشعار', 'image/*', 'logo')}</div>
-      ${custom && html`<div class="actions">${button('reset-logo', 'استعادة الشعار الأصلي', { kind: 'outline', small: true })}</div>`}
-      <h3>الصفحة الرئيسية</h3>
-      ${input('front.verse', 'الآية', { max: 200 })}${input('front.heading', 'العنوان الكبير', { max: 100 })}${area('front.intro', 'النص التعريفي', { max: 600 })}${input('front.topics', 'عنوان قائمة الدورات (اتركه فارغاً لإخفائها)', { max: 60 })}
-      <h3>الكتاب ثلاثي الأبعاد</h3>
-      ${check('front.showBook', 'إظهار الكتاب في الصفحة الرئيسية')}
-      <div class="grid-2">${input('front.bookTitle', 'اسم الكتاب (ويظهر في رسائل التذكير)', { max: 40 })}${input('front.bookAuthor', 'المؤلف', { max: 60 })}
-        ${input('front.bookPlace', 'السطر أسفل الغلاف', { max: 60 })}${input('front.period', 'مدة البرنامج', { max: 60 })}
-        ${input('front.bookQuote', 'الاقتباس في أول صفحة', { max: 160 })}${input('front.bookQuoteSource', 'مصدر الاقتباس', { max: 60 })}</div>
-      ${muted('عناوين الدورات في القائمة وداخل الكتاب تتغير من «الدورات».')}
+      ${group('top', 'أعلى الموقع', html`${input('front.title', 'اسم المنصة', { max: 80 })}${input('front.subtitle', 'السطر تحت الاسم', { max: 120 })}
+        <div class="logo-row"><img class="brand-logo" src="${ui.front.logo || DEFAULT_LOGO}" alt="الشعار الحالي">${filePicker('logoFile', 'تغيير الشعار', 'image/*', 'logo')}</div>
+        ${custom && html`<div class="actions">${button('reset-logo', 'استعادة الشعار الأصلي', { kind: 'outline', small: true })}</div>`}`, true)}
+      ${group('hero', 'أول الصفحة', html`${input('front.verse', 'الآية', { max: 200 })}${input('front.heading', 'العنوان الكبير', { max: 100 })}${area('front.intro', 'النص التعريفي', { max: 600 })}
+        <div class="grid-2">${input('front.period', 'مدة البرنامج', { max: 60 })}${input('front.bookPlace', 'المكان', { max: 60 })}
+          ${input('front.startDate', 'تاريخ البداية (يظهر منه كم بقي)', { type: 'date' })}</div>`)}
+      ${group('book', 'الكتاب ثلاثي الأبعاد', html`${check('front.showBook', 'إظهار الكتاب في الصفحة الرئيسية')}
+        <div class="grid-2">${input('front.bookTitle', 'اسم الكتاب (ويظهر في رسائل التذكير)', { max: 40 })}${input('front.bookAuthor', 'المؤلف', { max: 60 })}
+          ${input('front.bookQuote', 'الاقتباس في أول صفحة', { max: 160 })}${input('front.bookQuoteSource', 'مصدر الاقتباس', { max: 60 })}</div>`)}
+      ${group('idea', 'فكرة الكتاب', html`${input('front.ideaHeading', 'العنوان', { max: 80 })}${area('front.ideaQuestion', 'السؤال الذي بدأ به الكتاب', { max: 500 })}${area('front.ideaAnswer', 'الجواب باختصار', { max: 400 })}`)}
+      ${group('pairs', 'بطاقات الداء والدواء', html`${input('front.pairsHeading', 'العنوان (اتركه فارغاً لإخفاء البطاقات)', { max: 80 })}
+        ${[1, 2, 3, 4].map(n => html`<div class="grid-2 pair-fields">${input(`front.ill${n}`, `الداء ${n}`, { max: 30 })}${input(`front.cure${n}`, `دواؤه`, { max: 30 })}
+          ${input(`front.illText${n}`, 'وصف الداء', { max: 90 })}${input(`front.cureText${n}`, 'وصف الدواء', { max: 90 })}</div>`)}`)}
+      ${group('how', 'خطوات البرنامج', html`${input('front.howHeading', 'العنوان (اتركه فارغاً لإخفاء الخطوات)', { max: 80 })}
+        ${[1, 2, 3, 4, 5].map(n => html`<div class="grid-2 pair-fields">${input(`front.step${n}`, `الخطوة ${n}`, { max: 40 })}${input(`front.stepText${n}`, 'وصفها', { max: 120 })}</div>`)}`)}
+      ${group('end', 'الدورات وآخر الصفحة', html`${input('front.topics', 'عنوان قائمة الدورات (اتركه فارغاً لإخفائها)', { max: 60 })}${input('front.closing', 'العنوان في آخر الصفحة', { max: 80 })}
+        ${muted('عناوين الدورات في القائمة وداخل الكتاب تتغير من «الدورات».')}`)}
       <div class="actions">${button('save-front', 'حفظ ونشر')}${button('cancel-front', 'تراجع عن التغييرات', { kind: 'outline' })}</div>
     </section>
     <section class="card"><h2>المعاينة قبل الحفظ</h2><div id="frontPreview">${frontPreview()}</div></section>`;
@@ -485,7 +491,7 @@ export function frontDraft() {
 function frontPreview() {
   const draft = frontDraft();
   return html`<div class="preview-brand"><img class="brand-logo" src="${draft.logo || DEFAULT_LOGO}" alt=""><div><strong>${draft.texts.title}</strong><br><small>${draft.texts.subtitle}</small></div></div>
-    ${heroView({ ...app.site, ...draft }, true)}${topicsView({ ...app.site, ...draft })}`;
+    ${landingView({ ...app.site, ...draft }, '', true)}`;
 }
 
 export function settingsView() {

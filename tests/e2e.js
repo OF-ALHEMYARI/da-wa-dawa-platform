@@ -70,10 +70,15 @@ try {
   assert.equal(await guest.page.isVisible('#nav'), false);
   await guest.sees('محاور البرنامج'); assert.equal(await guest.page.locator('.topic').count(), 5);
   await guest.shot('landing-phone'); await guest.act('toggle-theme'); await guest.shot('landing-light'); await guest.act('toggle-theme');
-  for (let i = 0; i < 3; i++) { await guest.act('book', '1'); }
+  await guest.page.waitForFunction(() => document.querySelectorAll('.sheet.turned').length === 1); // ينفتح وحده مرة
+  await guest.act('book', '1'); await guest.act('book', '1');
   assert.equal(await guest.page.locator('.sheet.turned').count(), 3);
   await guest.page.waitForTimeout(1000);
   await guest.shot('landing-phone-open');
+  // البطاقة تنقلب من الداء إلى الدواء، واختيار خطوة يعرض شاشتها
+  const card = guest.page.locator('.flip').nth(1); await card.click(); assert.equal(await card.getAttribute('aria-pressed'), 'true'); await card.click(); assert.equal(await card.getAttribute('aria-pressed'), 'false');
+  await guest.act('how', '3'); assert.equal(await guest.page.locator('.screen.on').getAttribute('data-screen'), '3'); assert.equal(await guest.page.locator('.step.on').count(), 1);
+  await guest.page.waitForTimeout(1200); await guest.shot('phone-landing-how'); await guest.page.evaluate(() => scrollTo(0, 0));
 
   await guest.page.click('.site-footer a'); await guest.page.waitForSelector('.legal h1'); assert.equal(await guest.page.evaluate(() => document.fonts.ready.then(() => document.styleSheets.length)), 1);
   await guest.shot('privacy'); await guest.page.click('.legal .btn'); await guest.sees('تسجيل الدخول');
@@ -219,15 +224,18 @@ try {
   await media.act('toggle-ad'); await media.toast('ظهر');
 
   // المالك: نصوص الواجهة والشعار، مع معاينة قبل الحفظ
-  await owner.tab('front'); await owner.fill('front.heading', `عنوان جديد ${XSS}`); await owner.fill('front.verse', ''); await owner.fill('front.title', 'منصة الاختبار');
+  await owner.tab('front'); await owner.page.click('#front_hero > summary'); await owner.page.click('#front_pairs > summary'); await owner.fill('front.ill1', 'داء مجرَّب'); assert((await owner.page.innerText('#frontPreview')).includes('داء مجرَّب')); await owner.fill('front.heading', `عنوان جديد ${XSS}`); await owner.fill('front.verse', ''); await owner.fill('front.title', 'منصة الاختبار');
   assert((await owner.page.innerText('#frontPreview')).includes('عنوان جديد')); assert.equal(await owner.page.locator('#frontPreview .verse').count(), 0);
   await owner.page.setInputFiles('#logoFile', { name: 'l.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
   await owner.page.waitForSelector('#frontPreview .brand-logo[src^="data:image/jpeg"]'); await owner.shot('front');
-  await guest.page.reload(); await guest.sees('رحلة مع كتاب');
+  await guest.page.reload(); await guest.sees('لكل داءٍ دواء');
   await owner.act('save-front'); await owner.toast('حُفظت الواجهة'); assert.equal(await owner.page.textContent('#brandTitle'), 'منصة الاختبار');
   await guest.page.reload(); await guest.sees('عنوان جديد'); assert.equal(await guest.page.title(), 'منصة الاختبار | برنامج الداء والدواء');
   assert(await guest.page.locator('#brandLogo[src^="data:image/jpeg"]').count()); assert.equal(await guest.page.locator('.verse').count(), 0);
-  await owner.page.uncheck('[id="front.showBook"]'); await owner.act('save-front'); await owner.toast('حُفظت الواجهة'); await guest.page.reload(); await guest.sees('عنوان جديد');
+  // لا يُحفظ إلا ما تغيّر، والنص القديم المحفوظ يحل محله الجديد
+  const siteDoc = await (await fetch('http://127.0.0.1:8080/v1/projects/demo-dawa/databases/(default)/documents/public/site', { headers: { authorization: 'Bearer owner' } })).json();
+  assert.deepEqual(Object.keys(siteDoc.fields.texts.mapValue.fields).sort(), ['heading', 'ill1', 'title', 'verse']);
+  await owner.page.click('#front_book > summary'); await owner.page.uncheck('[id="front.showBook"]'); await owner.act('save-front'); await owner.toast('حُفظت الواجهة'); await guest.page.reload(); await guest.sees('عنوان جديد');
   assert.equal(await guest.page.locator('#book').count(), 0); await guest.shot('landing-phone-nobook');
   await owner.page.check('[id="front.showBook"]'); await owner.act('save-front'); await owner.toast('حُفظت الواجهة'); await guest.page.reload(); await guest.page.waitForSelector('#book');
 
@@ -350,7 +358,7 @@ try {
   const before = await scrolled(); await owner.act('add-question'); assert(before > 300 && await scrolled() >= before - 50); await owner.esc();
   await owner.act('open', 'me'); await owner.act('toggle-theme'); await owner.shot('phone-me-light'); await owner.tab('student'); await owner.shot('phone-student-light'); await owner.tab('home'); await owner.shot('phone-home-light');
   await guest.page.setViewportSize({ width: 1200, height: 800 }); await guest.page.reload(); await guest.sees('الدخول'); await guest.shot('landing-desktop');
-  await guest.act('book', '1'); await guest.act('book', '1'); await guest.page.waitForTimeout(1000); await guest.shot('landing-desktop-open');
+  await guest.act('book', '1'); await guest.act('book', '1'); await guest.page.waitForTimeout(1200); await guest.shot('landing-desktop-open');
 
   for (const p of [guest, owner, student, sheikh, admin, media, helper, added2]) assert.equal(await p.page.evaluate(() => window.PWN), undefined, 'XSS');
   assert.deepEqual(problems, []);

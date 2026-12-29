@@ -55,6 +55,13 @@ export function normalizeEmail(value) {
   return /^[^\s@/]+@[^\s@/]+\.[^\s@/]+$/.test(email) ? email : '';
 }
 
+// كم بقي على بداية البرنامج، بصيغة العدد الصحيحة. وبعد البداية لا شيء
+export function startsIn(start, day) {
+  const n = Math.round((Date.parse(start) - Date.parse(day)) / 864e5), rest = n % 100;
+  if (!(n >= 0)) return '';
+  if (n < 3) return ['يبدأ اليوم', 'يبدأ غداً', 'يبدأ بعد يومين'][n];
+  return `يبدأ بعد ${n} ${rest >= 3 && rest <= 10 ? 'أيام' : rest > 10 ? 'يوماً' : 'يوم'}`;
+}
 export function formatDate(date, time) {
   if (!date) return '';
   const day = new Intl.DateTimeFormat('ar-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' })
