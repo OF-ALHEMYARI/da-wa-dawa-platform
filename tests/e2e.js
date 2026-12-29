@@ -66,7 +66,7 @@ try {
   const owner = await person('owner', 'owner@test.com', 'عمر');
   await owner.login();
   await owner.sees('لوحة الصدارة');
-  assert.equal(await owner.page.locator('#nav button').count(), 11);
+  assert.equal(await owner.page.locator('#nav button').count(), 12);
   await owner.tab('people');
   for (const [name, email, perm] of [['الشيخ خالد', 'Sheikh@test.com', 'teach'], ['الإعلامي', 'media@test.com', 'media'], ['المشرف', 'admin@test.com', 'content']]) {
     await owner.fill('person.name', name); await owner.fill('person.email', email);
@@ -87,7 +87,7 @@ try {
   // الشيخ: محاضرة مع صفحات من الكتاب
   const sheikh = await person('sh', 'sheikh@test.com', 'خالد');
   await sheikh.login(); await sheikh.sees('محاضراتي');
-  assert.deepEqual(await sheikh.page.locator('#nav button').allInnerTexts(), ['المحاضرات', 'التصحيح', 'معاينة الطالب']);
+  assert.deepEqual(await sheikh.page.locator('#nav button').allInnerTexts(), ['المسار الحضوري', 'التصحيح', 'معاينة الطالب']);
   await sheikh.act('new-lecture');
   await sheikh.fill('lecture.title', 'لكل داء دواء'); await sheikh.fill('lecture.sheikhName', `خالد ${XSS}`);
   await sheikh.fill('lecture.date', '2027-01-11'); await sheikh.fill('lecture.time', '20:00');
@@ -110,22 +110,31 @@ try {
 
   // المشرف: ينشر ولا يرى الحسابات
   const admin = await person('ad', 'admin@test.com', 'مشرف');
-  await admin.login(); await admin.sees('تنتظر النشر (1)');
-  assert.deepEqual(await admin.page.locator('#nav button').allInnerTexts(), ['المحتوى', 'معاينة الطالب']);
+  await admin.login(); await admin.sees('محاضرات تنتظر النشر: 1');
+  assert.deepEqual(await admin.page.locator('#nav button').allInnerTexts(), ['المسار الحضوري', 'المسار الأونلاين', 'الأقسام', 'معاينة الطالب']);
   await admin.page.click('[id^="pub_"] > summary'); await admin.act('publish-lecture'); await admin.toast('نُشرت');
-  await admin.page.click('#edit_1 > summary');
-  await admin.fill('sections.1.lessons.0.url', 'javascript:alert(1)'); await admin.act('save-section', '1'); await admin.toast('https://');
-  await admin.fill('sections.1.lessons.0.url', 'https://zoom.us/j/1'); await admin.act('save-section', '1'); await admin.toast('حُفظ القسم');
-  await admin.shot('content');
+  await admin.shot('track-inperson');
+  await admin.tab('online'); await admin.page.click('#online_1 > summary');
+  await admin.fill('lessons.1.0.url', 'javascript:alert(1)'); await admin.act('save-lessons', '1'); await admin.toast('https://');
+  await admin.fill('lessons.1.0.url', 'https://zoom.us/j/1'); await admin.act('save-lessons', '1'); await admin.toast('حُفظت دروس القسم');
+  await admin.act('add-lesson', '1'); await admin.fill('lessons.1.4.title', 'درس مسودة'); await admin.page.check('[id="lessons.1.4.hidden"]'); await admin.act('save-lessons', '1'); await admin.sees('عدد الدروس: 5');
+  await admin.shot('track-online'); await admin.tab('student'); assert(!(await admin.page.textContent('#view')).includes('درس مسودة')); await admin.tab('inperson');
   // تعديل محاضرة منشورة يصل دون إخفائها، ثم إضافة قسم وترتيبه وحذفه
   if (!await admin.page.isVisible('[data-action="edit-lecture"]')) await admin.page.click('[id^="pub_"] > summary');
   await admin.act('edit-lecture'); await admin.sees('هذه المحاضرة منشورة'); await admin.fill('lecture.time', '21:30');
-  await admin.act('save-lecture'); await admin.toast('ظهر للطلاب'); await admin.sees('المنشورة (1)'); await admin.sees('21:30');
+  await admin.act('save-lecture'); await admin.toast('ظهر للطلاب'); await admin.sees('ظاهرة'); await admin.sees('21:30'); await admin.tab('sections');
   await admin.act('add-section'); await admin.toast('أُضيف قسم'); const added = await admin.page.locator('[id^="edit_"]').last().getAttribute('id');
   await admin.fill(`sections.${added.slice(5)}.title`, `قسم إضافي ${XSS}`); await admin.act('save-section', added.slice(5)); await admin.toast('حُفظ القسم');
   await admin.act('section-up', added.slice(5)); await admin.toast('رُفع القسم'); assert.equal(await admin.page.locator('[id^="edit_"]').nth(4).getAttribute('id'), added);
   await admin.act('delete-section', added.slice(5)); await admin.toast('حُذف القسم'); assert.equal(await admin.page.locator('[id^="edit_"]').count(), 5);
-  await admin.act('delete-section', '1').catch(() => {}); await admin.toast('في هذا القسم محاضرات');
+  await admin.page.click('#edit_1 > summary'); await admin.act('delete-section', '1'); await admin.toast('في هذا القسم محاضرات');
+  // حفظ عنوان القسم لا يمس دروسه، ومحاضرة في قسم غير مفتوح لا تُعرض كأنها ظاهرة
+  await admin.page.selectOption('[id="sections.1.state"]', 'soon'); await admin.act('save-section', '1'); await admin.toast('حُفظ القسم'); await admin.shot('sections');
+  await admin.tab('inperson'); await admin.sees('تظهر عند فتح القسم'); await admin.tab('online'); await admin.sees('عدد الدروس: 5'); await admin.tab('sections');
+  if (!await admin.page.isVisible('[id="sections.1.state"]')) await admin.page.click('#edit_1 > summary');
+  await admin.page.selectOption('[id="sections.1.state"]', 'open'); await admin.act('save-section', '1'); await admin.toast('حُفظ القسم');
+  // الإضافة من داخل قسم تختاره في النموذج
+  await admin.tab('inperson'); await admin.act('new-lecture', '3'); assert.equal(await admin.page.inputValue('[id="lecture.sectionId"]'), '3'); await admin.act('close-lecture');
 
   // الإعلامي: صورة كبيرة تُضغط وتظهر للزائر
   const media = await person('md', 'media@test.com', 'إعلامي');
@@ -198,7 +207,7 @@ try {
   // تصحيح درجة معتمدة: تعود إلى الشيخ وتُسحب من الطالب ثم تُعتمد من جديد
   await owner.page.locator('[id^="ins_"]').last().locator('summary').click(); await owner.act('return-essay'); await owner.toast('أُعيدت الإجابة');
   await student.page.reload(); await student.sees('خطوتك التالية'); assert(!(await student.page.textContent('#view')).includes('درجتك: 80%'));
-  await sheikh.act('refresh'); await sheikh.sees('إجابتي'); await sheikh.page.fill('.input-num', '100'); await sheikh.act('grade-essay'); await sheikh.toast('حُفظت الدرجة');
+  await sheikh.act('refresh'); await sheikh.page.waitForFunction(() => !document.getElementById('view').innerText.includes('80%، تنتظر الإدارة')); await sheikh.page.fill('.input-num', '100'); await sheikh.act('grade-essay'); await sheikh.toast('حُفظت الدرجة');
   await owner.act('refresh'); await owner.sees('تنتظر اعتمادك'); await owner.act('approve-essay'); await owner.toast('اعتُمدت');
   await student.page.reload(); await student.sees('خطوتك التالية'); assert((await student.page.textContent('#view')).includes('درجتك: 100%'));
 
@@ -218,7 +227,7 @@ try {
 
   // الشاشات على الجوال وبالوضع الفاتح
   await owner.page.setViewportSize(phone);
-  for (const t of ['grades', 'content', 'lectures', 'essays', 'ads', 'remind', 'people', 'accounts', 'front', 'settings', 'student']) { await owner.tab(t); await owner.shot(`phone-${t}`); }
+  for (const t of ['grades', 'inperson', 'online', 'sections', 'essays', 'ads', 'remind', 'people', 'accounts', 'front', 'settings', 'student']) { await owner.tab(t); await owner.shot(`phone-${t}`); }
   await owner.act('toggle-theme'); await owner.tab('student'); await owner.shot('phone-student-light');
   await guest.page.setViewportSize({ width: 1200, height: 800 }); await guest.page.reload(); await guest.sees('الدخول'); await guest.shot('landing-desktop');
   await guest.act('book', '1'); await guest.act('book', '1'); await guest.page.waitForTimeout(1000); await guest.shot('landing-desktop-open');
