@@ -120,3 +120,19 @@ test('الدخول والوقت: مجموع المدة المطلوبة، وال
   assert.deepEqual(Core.activitySummary(undefined), { days: 0, visits: 0, minutes: 0 });
   assert.equal(Core.formatMinutes(70), '1 س 10 د'); assert.equal(Core.formatLast(Date.parse('2027-01-11T15:41:00Z'), Date.parse('2027-01-11T16:00:00Z')), 'اليوم 18:41');
 });
+
+test('المسابقات: الأولوية الأولى تحكم، والتالية تفصل بين المتساوين', () => {
+  const program = { sections: [{ id: '1', title: 'أ', state: 'open', programWeight: 100, inPersonWeight: 50, onlineWeight: 50, lessons: [{ id: 'a' }, { id: 'b' }] }],
+    lectures: { L: { id: 'L', sectionId: '1', title: 'م', questions: [{ id: 'q', type: 'mcq' }] } } };
+  const at = ms => ({ toMillis: () => ms });
+  const s = (id, over) => ({ id, name: id, active: true, answers: { L: { q: 0 } }, lessons: { a: true, b: true }, grades: {}, essays: {}, times: { L: at(2000) }, ...over });
+  const students = [s('late'), s('early', { times: { L: at(1000) } }), s('half', { lessons: { a: true } }), s('zero', { answers: {}, lessons: {}, times: {} }), s('off', { active: false }), s('online', { track: 'online', answers: {}, times: {} })];
+  const day = Core.dayNumber(Date.parse('2027-01-12T10:00:00Z'));
+  const activity = new Map([['half', { days: { [day]: { n: 1, m: 90 } } }], ['late', { days: { [day - 5]: { n: 3, m: 300 }, [day]: { n: 1, m: 10 } } }]]);
+  const rank = over => Core.rankContest(program, { L: { q: 0 } }, students, activity, { ...Core.newContest(), ...over }).map(x => `${x.rank}:${x.id}`);
+  assert.deepEqual(rank({ order: ['score', 'early', 'days', 'minutes'] }), ['1:early', '2:late', '3:online', '4:half']);
+  assert.deepEqual(rank({ order: ['score', 'days', 'minutes', 'early'] }), ['1:late', '2:early', '3:online', '4:half']);
+  assert.deepEqual(rank({ order: ['minutes', 'score', 'days', 'early'], from: '2027-01-10', to: '2027-01-13' }), ['1:half', '2:late']);
+  assert.deepEqual(rank({ track: 'inPerson', order: ['early', 'score', 'days', 'minutes'] }), ['1:early', '2:late', '3:half']); // تساويا في وقت الإرسال والدرجة، ففصلت أيام الدخول
+  assert.deepEqual(rank({ track: 'online', order: ['score', 'minutes', 'days', 'early'] }), ['1:late', '2:early', '3:online', '4:half']);
+});

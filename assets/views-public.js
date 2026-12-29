@@ -1,5 +1,5 @@
 // ما يراه الزائر والمسجل الجديد والطالب.
-import { follows, formatDate, hasContent, html, questionScore, sectionLectures, studentMetrics, trackOf, trackPosition, TRACKS, trackSteps } from './core.js';
+import { CRITERIA, follows, formatDate, hasContent, html, questionScore, sectionLectures, studentMetrics, trackOf, trackPosition, TRACKS, trackSteps } from './core.js';
 import { configured } from './api.js';
 import { defaultOutline } from './defaults.js';
 import { bookView } from './book.js';
@@ -122,6 +122,7 @@ export function studentView(preview) {
       ${linkButton(program.whatsappUrl, 'انضم لمجموعة واتساب', 'outline')}
     </section>
     ${positionView(student, steps, next)}
+    ${contestsCard(program, student)}
     ${program.sections.map((sec, i) => sectionView(program, student, sec, m.breakdown[i], i, sec.id === next?.sectionId, preview))}
     ${adsView()}
     ${!preview && html`<section class="card"><h2>إعداداتي</h2>
@@ -144,6 +145,14 @@ function positionView(student, steps, next) {
     <div class="field"><label for="pickStep">أو اختر من أين تبدأ</label><select id="pickStep" data-change="step"><option value="">اختر درساً أو محاضرة</option>
       ${[...new Set(steps.map(s => s.section))].map(section => html`<optgroup label="${section}">${steps.filter(s => s.section === section).map(s => html`
         <option value="${s.target}">${KIND[s.kind][1]} ${s.n}: ${s.title}${s.done ? ' ✓' : ''}</option>`)}</optgroup>`)}</select></div></section>`;
+}
+
+function contestsCard(program, student) {
+  const list = (program.contests || []).filter(c => c.visible && (!c.track || follows(student, c.track)));
+  return list.length > 0 && html`<section class="card"><h2>المسابقات</h2>${list.map(c => html`<div class="q-block"><strong>${c.title}</strong>
+    ${c.note && html`<p class="pre">${c.note}</p>`}
+    ${c.winners ? html`<p class="accent">الفائزون</p><ul class="winners">${c.winners.map(w => html`<li>${['🥇', '🥈', '🥉'][w.rank - 1] || `${w.rank}.`} ${w.name}</li>`)}</ul>`
+      : html`<p class="muted">${c.to && `تنتهي ${formatDate(c.to)}. `}الترتيب بـ${c.order.map(key => CRITERIA[key].label).join('، ثم ')}.</p>`}</div>`)}</section>`;
 }
 
 function sectionView(program, student, sec, pct, index, expanded, preview) {

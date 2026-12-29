@@ -1,5 +1,5 @@
 // لوحة الإدارة. كل شخص يرى الصفحات التي مُنح صلاحيتها، والقواعد في firestore.rules تفرض ذلك.
-import { activitySummary, dayDate, dayNumber, formatDate, formatLast, formatMinutes, formatTime, gmailLinks, hasContent, html, rankStudents, reminderText, searchKey, studentMetrics, trackOf, TRACKS, upcomingSessions, whatsappLink } from './core.js';
+import { activitySummary, CRITERIA, dayDate, dayNumber, formatDate, formatLast, formatMinutes, formatTime, gmailLinks, hasContent, html, rankContest, rankStudents, reminderText, searchKey, studentMetrics, trackOf, TRACKS, upcomingSessions, whatsappLink } from './core.js';
 import { DEFAULT_LOGO } from './defaults.js';
 import { heroView, studentView } from './views-public.js';
 import { app, area, button, can, check, fileButton, icon, input, isOwner, isStaff, lectureCard, muted, pill, select, siteUrl, stat, texts, today, ui } from './ui.js';
@@ -8,6 +8,7 @@ export const PERMS = [
   ['content', 'المحتوى', 'المحاضرات الحضورية والدروس الأونلاين والأقسام وصفحات الكتاب: إضافة وتعديل ونشر وإخفاء'],
   ['teach', 'التدريس', 'إضافة محاضراته، وتصحيح الإجابات النصية بلا أسماء'],
   ['grades', 'الطلاب والدرجات', 'أسماء الطلاب ومساراتهم ودخولهم وإجاباتهم ودرجاتهم، واعتماد التصحيح'],
+  ['contests', 'المسابقات', 'إنشاء المسابقات وتحديد أولوياتها وإعلان الفائزين، ويرى أسماء الطلاب ودرجاتهم ودخولهم'],
   ['media', 'الإعلانات', 'رفع الصور والإعلانات في الصفحة الرئيسية'],
   ['remind', 'التذكير', 'نشر التنبيهات وإرسالها بواتساب'],
   ['front', 'الواجهة', 'اسم المنصة وشعارها ونصوص الصفحة الرئيسية والكتاب'],
@@ -16,7 +17,7 @@ export const PERMS = [
 ];
 const ALL = PERMS.map(([id]) => id);
 // الصفة تحدد صلاحيات مقترحة، ويمكن تعديل كل واحدة بعدها
-export const TITLES = { 'مدير البرنامج': ALL, 'مشرف المحتوى': ['content'], 'شيخ': ['teach'], 'مسؤول الطلاب': ['grades'], 'إعلامي': ['media'], 'مسؤول التواصل': ['media', 'remind'] };
+export const TITLES = { 'مدير البرنامج': ALL, 'مشرف المحتوى': ['content'], 'شيخ': ['teach'], 'مسؤول الطلاب': ['grades', 'contests'], 'إعلامي': ['media'], 'مسؤول التواصل': ['media', 'remind'] };
 const OWNER_ONLY = ['الموافقة على الأشخاص، وتعديل صلاحياتهم وإزالتهم', 'إيميلات الطلاب، وإيقاف حساباتهم وحذفها', 'سحب قاعدة البيانات'];
 
 // أقسام اللوحة، وفي كل قسم صفحات قليلة. يرى الشخص ما تسمح به صلاحيته فقط
@@ -36,6 +37,7 @@ const TABS = [
   { id: 'sections', group: 'content', label: 'الأقسام', perms: ['content'], needs: () => ['plan', 'lectures'], view: sectionsView },
   { id: 'accounts', group: 'students', label: 'الطلاب', perms: ['grades'], needs: () => ['lectures', 'students', 'activity', ...(isOwner() ? ['accounts'] : [])], view: accountsView },
   { id: 'grades', group: 'students', label: 'الترتيب', perms: ['grades'], needs: () => ['lectures', 'students'], view: gradesView },
+  { id: 'contests', group: 'students', label: 'المسابقات', perms: ['contests'], needs: () => ['lectures', 'students', 'activity'], view: contestsView },
   { id: 'essays', group: 'students', label: 'التصحيح', perms: ['teach', 'grades'], needs: () => ['lectures', 'essays', ...(can('grades') ? ['students'] : [])], view: essaysView },
   { id: 'ads', group: 'reach', label: 'الإعلانات', perms: ['media'], needs: () => ['ads'], view: adsTabView },
   { id: 'remind', group: 'reach', label: 'التذكير', perms: ['remind'], needs: () => (isOwner() ? ['students', 'accounts'] : []), view: remindView },
@@ -113,6 +115,45 @@ function gradesView() {
         ${table('درجات الطلاب', ['المركز', 'الطالب', ...program.sections.map((_, i) => `القسم ${i + 1}`), 'العامة'], ranked.map(s => html`
           <tr><td>${s.rank}</td><td><strong>${s.name}</strong></td>${s.breakdown.map(b => html`<td title="حضوري ${b.inPersonPct}% / أونلاين ${b.onlinePct}%">${b.sectionTotalPct}%</td>`)}<td><strong class="accent">${s.overallPct}%</strong></td></tr>`))}`}
     </section>`;
+}
+
+// ==================== المسابقات ====================
+const MEDALS = ['🥇', '🥈', '🥉'];
+const contestScope = c => [c.track ? `المسار ${TRACKS[c.track]}` : 'كل المسارات', c.sectionId ? app.program.sections.find(s => s.id === c.sectionId)?.title || 'قسم مخفي' : 'كل الأقسام',
+  c.from && `من ${formatDate(c.from)}`, c.to && `إلى ${formatDate(c.to)}`].filter(Boolean).join('، ');
+export const contestRanking = c => rankContest(app.program, answerKeys(), data().students, data().activity, c);
+
+function contestsView() {
+  if (ui.contest) return contestForm(ui.contest);
+  const list = app.program.contests || [];
+  return html`<section class="card"><div class="row-between"><h2>المسابقات</h2><div class="actions">${button('refresh', 'تحديث', { small: true, kind: 'outline' })}${button('new-contest', 'مسابقة جديدة')}</div></div>
+      ${muted('أنت تحدد أولويات الترتيب، والمنصة ترتب الطلاب بها. ولا يُعلن فائز قبل أن تضغط «إعلان الفائزين».')}
+      ${list.length === 0 && muted('لا توجد مسابقات بعد.')}</section>
+    ${list.map(contestCard)}`;
+}
+function contestCard(c) {
+  const ranked = contestRanking(c);
+  return html`<section class="card" id="contest_${c.id}"><div class="row-between"><h2>${c.title}</h2>${c.winners ? pill('open', 'أُعلن الفائزون') : c.visible ? pill('info', 'ظاهرة للطلاب') : pill('locked', 'مخفية')}</div>
+    <p class="muted">${contestScope(c)}</p>
+    <p>الأولويات: ${c.order.map((key, i) => html`${i > 0 && ' ثم '}<strong>${CRITERIA[key].label}</strong>`)}</p>
+    ${c.winners && html`<div class="notice"><strong>الفائزون المعلنون:</strong> ${c.winners.map(w => `${MEDALS[w.rank - 1] || `${w.rank}.`} ${w.name}`).join('، ')}</div>`}
+    ${ranked.length === 0 ? muted('لا يوجد متنافسون بعد. يظهر الطالب هنا عندما يكون له رصيد في الأولوية الأولى.') : table(`ترتيب ${c.title}`, ['المركز', 'الطالب', ...c.order.map(key => CRITERIA[key].label)], ranked.slice(0, Math.max(10, c.count)).map(s => html`
+      <tr class="${s.rank <= c.count ? 'winner' : ''}"><td>${MEDALS[s.rank - 1] || s.rank}</td><td><strong>${s.name}</strong></td>${c.order.map(key => html`<td>${CRITERIA[key].show(s.values[key])}</td>`)}</tr>`))}
+    ${ranked.length > Math.max(10, c.count) && muted(`عدد المتنافسين ${ranked.length}، ويظهر أول ${Math.max(10, c.count)}.`)}
+    <div class="actions">${button('announce-winners', c.winners ? 'تحديث الفائزين المعلنين' : 'إعلان الفائزين', { id: c.id, disabled: ranked.length === 0 })}
+      ${c.winners && button('cancel-winners', 'إلغاء الإعلان', { id: c.id, kind: 'outline', small: true })}${button('edit-contest', 'تعديل', { id: c.id, kind: 'outline', small: true })}${button('delete-contest', 'حذف', { id: c.id, kind: 'danger', small: true })}</div></section>`;
+}
+function contestForm(c) {
+  return html`<section class="card" id="contestForm"><h2>${c.id ? 'تعديل المسابقة' : 'مسابقة جديدة'}</h2>
+    ${input('contest.title', 'اسم المسابقة (مطلوب)', { max: 100 })}${area('contest.note', 'وصف أو جائزة يراها الطلاب (اختياري)', { rows: 2, max: 400 })}
+    <div class="grid-2">${select('contest.track', 'من يتنافس؟', [['', 'كل المسارات'], ['inPerson', 'المسار الحضوري'], ['online', 'المسار الأونلاين']])}
+      ${select('contest.sectionId', 'الدرجات من', [['', 'كل الأقسام'], ...app.program.sections.map(s => [s.id, s.title])])}
+      ${input('contest.from', 'الدخول والوقت من تاريخ (اختياري)', { type: 'date' })}${input('contest.to', 'إلى تاريخ (اختياري)', { type: 'date' })}
+      ${select('contest.count', 'عدد الفائزين', [1, 2, 3, 5, 10].map(n => [String(n), n]))}</div>
+    <h3>الأولويات</h3>${muted('المركز بالأولوية الأولى. ومن تساووا فيها فبالثانية، وهكذا.')}
+    ${c.order.map((key, i) => html`<div class="list-row"><span class="section-number">${i + 1}</span><span class="grow">${CRITERIA[key].label}</span>${i > 0 && button('criterion-up', 'رفع للأعلى', { id: key, small: true, kind: 'outline' })}</div>`)}
+    ${check('contest.visible', 'إظهار المسابقة في صفحة الطلاب')}
+    <div class="actions">${button('save-contest', 'حفظ المسابقة')}${button('cancel-contest', 'إلغاء', { kind: 'outline' })}</div></section>`;
 }
 
 // ==================== المساران: الحضوري والأونلاين ====================

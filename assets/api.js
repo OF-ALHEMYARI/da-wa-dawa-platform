@@ -240,6 +240,7 @@ export const approveEssay = (essay, student) => commit(b => {
   b.update(`students/${student.id}`, { [`grades.${essay.questionId}`]: essay.score });
 });
 
+export const saveContests = contests => fb.updateDoc(ref('config/program'), { contests });
 export const setNotice = text => fb.updateDoc(ref('config/program'), { notice: text ? { text, at: Date.now() } : null });
 
 // الإعلانات: النص في public/site ليقرأه الزائر مرة واحدة، والصورة في ads

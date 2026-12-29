@@ -466,6 +466,10 @@ input[type="checkbox"] { width: 20px; height: 20px; margin: 0; flex-shrink: 0; a
 .filters { margin-top: 10px; }
 @media (max-width: 640px) { .filters { grid-template-columns: 1fr 1fr; } .filters > :first-child { grid-column: 1 / -1; } }
 
+/* ==================== المسابقات ==================== */
+tr.winner td { background: var(--primary-soft); }
+.winners { list-style: none; padding: 0; margin: 0; font-weight: 700; }
+
 /* ==================== الصلاحيات ==================== */
 .perms { gap: 0 24px; margin: 6px 0 12px; }
 .perms .option { padding: 8px 0; align-items: flex-start; }

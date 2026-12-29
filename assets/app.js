@@ -1,10 +1,10 @@
 // التشغيل: العرض، الأحداث، والإجراءات.
 import * as api from './api.js';
-import { buildLecture, gradesCsv, html, lectureToForm, newLecture, newQuestion, clampPct, normalizeEmail, parseGrade, reminderText, safeUrl, TRACKS, upcomingSessions } from './core.js';
+import { buildLecture, gradesCsv, html, lectureToForm, newContest, newLecture, newQuestion, clampPct, normalizeEmail, parseGrade, reminderText, safeUrl, TRACKS, upcomingSessions } from './core.js';
 import { $, app, can, getPath, isOwner, isStaff, saveAs, setPath, siteUrl, texts, toast, today, ui } from './ui.js';
 import { DEFAULT_LOGO } from './defaults.js';
 import { landingView, registerView, studentView, verifyView } from './views-public.js';
-import { answerKeys, blankPerson, frontDraft, LIVE, myGroups, myTabs, navView, PERMS, personFrom, presetPerms, requestAlert, requestList, subnavView } from './views-staff.js';
+import { answerKeys, blankPerson, contestRanking, frontDraft, LIVE, myGroups, myTabs, navView, PERMS, personFrom, presetPerms, requestAlert, requestList, subnavView } from './views-staff.js';
 import { mountBook, mountTilt, turn } from './book.js';
 import { startActivity, stopActivity } from './activity.js';
 
@@ -408,6 +408,41 @@ const actions = {
     done('أُعيدت الإجابة إلى الشيخ');
   },
 
+  // ---------- المسابقات ----------
+  'new-contest'() { ui.contest = { ...newContest(), count: '3' }; render(); $('contest.title').focus(); },
+  'edit-contest'(id) { const c = byId(app.program.contests, id); ui.contest = { ...structuredClone(c), count: String(c.count) }; render(); scrollTo(0, 0); },
+  'cancel-contest'() { ui.contest = null; render(); },
+  'criterion-up'(key) {
+    const { order } = ui.contest, i = order.indexOf(key);
+    order.splice(i - 1, 2, key, order[i - 1]);
+    render();
+  },
+  async 'save-contest'() {
+    const { contest } = ui;
+    const next = { ...contest, title: contest.title.trim(), note: contest.note.trim(), count: Number(contest.count), id: contest.id || `contest-${crypto.randomUUID()}` };
+    if (!next.title) fail('اكتب اسم المسابقة');
+    if (next.from && next.to && next.from > next.to) fail('تاريخ البداية بعد تاريخ النهاية');
+    await commitContests(list => (contest.id ? list.map(c => (c.id === next.id ? { ...next, winners: c.winners } : c)) : [next, ...list]));
+    ui.contest = null;
+    done('حُفظت المسابقة');
+  },
+  async 'announce-winners'(id) {
+    const contest = byId(app.program.contests, id);
+    const winners = contestRanking(contest).filter(s => s.rank <= contest.count).map(({ name, rank }) => ({ name, rank }));
+    if (!confirm(`إعلان الفائزين في صفحة الطلاب؟\n${winners.map(w => `${w.rank}. ${w.name}`).join('\n')}`)) return;
+    await commitContests(list => list.map(c => (c.id === id ? { ...c, visible: true, winners } : c)));
+    done('أُعلن الفائزون في صفحة الطلاب');
+  },
+  async 'cancel-winners'(id) {
+    await commitContests(list => list.map(c => (c.id === id ? { ...c, winners: null } : c)));
+    done('أُلغي الإعلان');
+  },
+  async 'delete-contest'(id) {
+    if (!confirm(`حذف مسابقة «${byId(app.program.contests, id).title}»؟`)) return;
+    await commitContests(list => list.filter(c => c.id !== id));
+    done('حُذفت المسابقة');
+  },
+
   // ---------- الإعلانات ----------
   async 'save-ad'() {
     const { ad } = ui;
@@ -550,6 +585,13 @@ const actions = {
   async 'export-all'() { saveAs(`da-wa-dawa-database-${today()}.json`, JSON.stringify(await api.exportAll(), null, 2), 'application/json'); }
 };
 
+// يبدأ من أحدث نسخة في الخادم، فلا يمحو تعديل شخص تعديل غيره
+async function commitContests(change) {
+  const contests = change((await api.loadProgram()).contests || []);
+  if (contests.length > 50) fail('الحد 50 مسابقة. احذف مسابقة قديمة أولاً');
+  await api.saveContests(contests);
+  app.program.contests = contests;
+}
 async function commitAds(list, changed, deletedId) {
   if (list.filter(a => a.visible).length > 8) fail('الحد 8 إعلانات ظاهرة. أخفِ إعلاناً أولاً');
   await api.saveAds(list, changed, deletedId);

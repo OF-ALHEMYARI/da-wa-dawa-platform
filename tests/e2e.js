@@ -55,7 +55,7 @@ async function person(uid, email, name, viewport = { width: 1200, height: 900 })
   };
   return api;
 }
-const GROUPS = { home: ['home', 'student'], content: ['inperson', 'online', 'sections'], students: ['accounts', 'grades', 'essays'], reach: ['ads', 'remind'], manage: ['front', 'people', 'settings'] };
+const GROUPS = { home: ['home', 'student'], content: ['inperson', 'online', 'sections'], students: ['accounts', 'grades', 'contests', 'essays'], reach: ['ads', 'remind'], manage: ['front', 'people', 'settings'] };
 const phone = { width: 375, height: 780 };
 
 try {
@@ -253,6 +253,17 @@ try {
   await student.page.reload(); await student.sees('أين وصل المسار؟'); await student.page.waitForTimeout(800);
   const seen2 = await visits(); assert.deepEqual([seen2.n, seen2.m], [2, 7]);
 
+  // المسابقات: أولويات يحددها، ثم إعلان الفائزين في صفحة الطالب
+  await owner.tab('contests'); await owner.act('new-contest'); await owner.act('save-contest'); await owner.toast('اكتب اسم المسابقة');
+  await owner.fill('contest.title', `مسابقة الأسبوع ${XSS}`); await owner.fill('contest.note', 'الجائزة كتاب'); await owner.act('criterion-up', 'days');
+  assert((await owner.page.locator('#contestForm .list-row').first().innerText()).includes('أيام الدخول')); await owner.shot('contest-form');
+  await owner.act('save-contest'); await owner.toast('حُفظت المسابقة'); await owner.sees('زيد');
+  await student.page.reload(); await student.sees('مسابقة الأسبوع'); await student.sees('الجائزة كتاب'); assert(!(await student.text()).includes('الفائزون'));
+  await owner.act('announce-winners'); await owner.toast('أُعلن الفائزون'); await owner.sees('الفائزون المعلنون'); await owner.shot('contests');
+  await student.page.reload(); await student.sees('🥇 زيد'); await student.shot('student-phone-contest');
+  await owner.act('edit-contest'); await owner.act('save-contest'); await owner.toast('حُفظت المسابقة'); await owner.sees('الفائزون المعلنون');
+  await owner.act('cancel-winners'); await owner.toast('أُلغي الإعلان'); await owner.act('delete-contest'); await owner.toast('حُذفت المسابقة'); await owner.sees('لا توجد مسابقات بعد');
+
   // سحب القاعدة: المالك وحده
   await owner.tab('accounts'); await owner.act('refresh'); await owner.page.waitForTimeout(400); await owner.sees('آخر دخول اليوم');
   await owner.page.click('[id="list.search"]'); await owner.page.keyboard.type('غير موجود'); await owner.sees('لا توجد نتائج');
@@ -274,7 +285,7 @@ try {
   assert.equal(await owner.page.locator('.perms input:checked').count(), await owner.page.locator('.perms input').count()); await owner.shot('person-form');
   await owner.act('save-person'); await owner.toast('حُفظت الصلاحيات'); await owner.sees('helper@test.com'); await owner.sees('مدير البرنامج'); await owner.tab('grades');
   const helper = await person('hp', 'helper@test.com', 'مساعد'); await helper.login(); await helper.sees('حالة المنصة');
-  await helper.tab('grades'); assert.deepEqual(await helper.subnav(), ['الطلاب', 'الترتيب', 'التصحيح']); await helper.tab('accounts'); assert.equal(await helper.page.locator('[data-action="delete-student"], [data-action="export-csv"]').count(), 0);
+  await helper.tab('grades'); assert.deepEqual(await helper.subnav(), ['الطلاب', 'الترتيب', 'المسابقات', 'التصحيح']); await helper.tab('accounts'); assert.equal(await helper.page.locator('[data-action="delete-student"], [data-action="export-csv"]').count(), 0);
   await helper.tab('settings'); assert.equal(await helper.page.locator('[data-action="export-all"]').count(), 0); await helper.act('save-settings'); await helper.toast('حُفظت الإعدادات');
   await helper.tab('front'); await helper.act('save-front'); await helper.toast('حُفظت الواجهة');
   const ask = async (name, email) => { await helper.tab('people'); await helper.act('new-person'); await helper.fill('person.name', name); await helper.fill('person.email', email); await helper.page.selectOption('[id="person.preset"]', ''); await helper.fill('person.title', 'مساعد الشيخ'); await helper.page.click('[data-action="all-perms"][data-id=""]'); await helper.page.check('[id="person.perms.teach"]');

@@ -163,6 +163,34 @@ export function rankStudents(program, keys, students) {
   return list;
 }
 
+// ---------- المسابقات ----------
+// المركز بالأولوية الأولى، ومن تساووا فيها فبالثانية، وهكذا
+export const CRITERIA = {
+  score: { label: 'الدرجات والإنجاز', show: v => `${v}%` },
+  days: { label: 'أيام الدخول', show: v => `${v}` },
+  minutes: { label: 'الوقت في المنصة', show: v => formatMinutes(v) },
+  early: { label: 'الأسبق في إرسال الإجابات', show: v => (v ? `${formatDate(dayDate(dayNumber(-v)))} ${formatTime(-v)}` : 'لم يرسل') }
+};
+export const newContest = () => ({ id: '', title: '', note: '', track: '', sectionId: '', from: '', to: '', count: 3, order: Object.keys(CRITERIA), visible: true, winners: null });
+
+export function rankContest(program, keys, students, activity, contest) {
+  const lectures = Object.values(program.lectures).filter(l => l.questions.length && (!contest.sectionId || l.sectionId === contest.sectionId));
+  const list = students.filter(s => s.active && (!contest.track || follows(s, contest.track))).map(s => {
+    const { overallPct, breakdown } = studentMetrics(program, keys, contest.track ? { ...s, track: contest.track } : s);
+    const { days, minutes } = activitySummary(activity.get(s.id), contest.from, contest.to);
+    const sent = lectures.map(l => s.times?.[l.id]?.toMillis()).filter(Boolean);
+    return { id: s.id, name: s.name, values: {
+      score: contest.sectionId ? breakdown.find(b => b.sectionId === contest.sectionId)?.sectionTotalPct || 0 : overallPct,
+      days, minutes, early: sent.length ? -Math.max(...sent) : 0 } };
+  }).filter(s => s.values[contest.order[0]]); // من لا رصيد له في الأولوية الأولى لا ينافس
+  // الأسبق أفضل: القيمة سالبة، و0 لمن لم يرسل فيأتي أخيراً
+  const value = (s, key) => (key === 'early' ? s.values.early || -Infinity : s.values[key]);
+  const compare = (a, b) => { for (const key of contest.order) { const x = value(a, key), y = value(b, key); if (x !== y) return y > x ? 1 : -1; } return 0; };
+  list.sort((a, b) => compare(a, b) || a.name.localeCompare(b.name, 'ar'));
+  list.forEach((s, i) => { s.rank = i && compare(list[i - 1], s) === 0 ? list[i - 1].rank : i + 1; });
+  return list;
+}
+
 // ---------- المحاضرة: من النموذج إلى بيانات صالحة ----------
 export const newQuestion = () => ({ id: '', type: 'mcq', text: '', options: ['', '', '', ''], correctIndex: 0, modelAnswer: '' });
 export const newLecture = sectionId => ({
