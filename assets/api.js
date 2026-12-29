@@ -153,8 +153,9 @@ export async function changeContent(change) {
   });
   return { plan, lectures: next };
 }
-export const saveSection = section => changeContent(plan => {
-  plan.sections = plan.sections.map(s => (s.id === section.id ? section : s));
+// patch: ما تغيّر فقط، فلا يمحو حفظ الدروس عنوان القسم ولا العكس
+export const saveSection = (id, patch) => changeContent(plan => {
+  plan.sections = plan.sections.map(s => (s.id === id ? { ...s, ...patch } : s));
 });
 export const addSection = id => changeContent(plan => { plan.sections.push(newSection(id)); });
 export const moveSectionUp = id => changeContent(plan => {

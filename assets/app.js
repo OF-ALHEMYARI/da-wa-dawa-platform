@@ -241,7 +241,7 @@ const actions = {
   },
 
   // ---------- المحاضرات ----------
-  'new-lecture'() { ui.lecture = newLecture(app.data.plan.sections[0].id); render(); },
+  'new-lecture'(sectionId) { ui.lecture = newLecture(sectionId || app.data.plan.sections[0].id); render(); scrollTo(0, 0); },
   'edit-lecture'(id) {
     ui.lecture = lectureToForm(byId(app.data.lectures, id));
     render();
@@ -263,7 +263,7 @@ const actions = {
     await api.saveLecture(lecture, ui.lecture.by || app.session.email);
     ui.lecture = null;
     app.data.lectures = await api.loaders.lectures();
-    done(can('content') ? 'حُفظت المحاضرة. انشرها من تبويب «المحتوى»' : 'وصلت المحاضرة إلى الإدارة لنشرها');
+    done(can('content') ? 'حُفظت المحاضرة. افتحها واضغط «نشر للطلاب» لتظهر' : 'وصلت المحاضرة إلى الإدارة لنشرها');
   },
   async 'publish-lecture'(id) { await contentChanged(await api.setPublished(id, true), 'نُشرت المحاضرة'); },
   async 'hide-lecture'(id) { await contentChanged(await api.setPublished(id, false), 'أُخفيت المحاضرة. الإجابات محفوظة ولا تُحتسب حتى تظهر من جديد'); },
@@ -275,7 +275,7 @@ const actions = {
   // ---------- الأقسام والدروس ----------
   async 'add-section'() {
     const id = `sec-${crypto.randomUUID()}`;
-    await contentChanged(await api.addSection(id), 'أُضيف قسم مخفي. اكتب عنوانه ودروسه ثم أظهره');
+    await contentChanged(await api.addSection(id), 'أُضيف قسم مخفي. اكتب عنوانه، وأظهره عندما يجهز');
     $(`edit_${id}`).open = true;
     $(`edit_${id}`).scrollIntoView();
   },
@@ -284,19 +284,24 @@ const actions = {
     if (!confirm(`حذف قسم «${byId(app.data.plan.sections, id).title}» ودروسه نهائياً؟ لإخفائه فقط غيّر حالته إلى «مخفي».`)) return;
     const result = await api.deleteSection(id);
     delete ui.sections[id];
+    delete ui.lessons[id];
     await contentChanged(result, 'حُذف القسم');
   },
-  'add-lesson'(id) { ui.sections[id].lessons.push({ id: `on-${crypto.randomUUID()}`, title: '', date: '', time: '', url: '', file: null }); render(); },
-  'remove-lesson'(id, el) { ui.sections[id].lessons.splice(Number(el.dataset.extra), 1); render(); },
+  'add-lesson'(id) { ui.lessons[id].push({ id: `on-${crypto.randomUUID()}`, title: '', date: '', time: '', url: '', file: null }); render(); },
+  'remove-lesson'(id, el) { ui.lessons[id].splice(Number(el.dataset.extra), 1); render(); },
+  async 'save-lessons'(id) {
+    const lessons = ui.lessons[id].map(l => ({ ...l, title: l.title.trim(), url: l.url.trim() }));
+    if (lessons.some(l => !l.title)) fail('اكتب عنوان كل درس');
+    if (lessons.some(l => l.url && !safeUrl(l.url))) fail('رابط الدرس يجب أن يبدأ بـ https://');
+    const result = await api.saveSection(id, { lessons });
+    delete ui.lessons[id];
+    await contentChanged(result, 'حُفظت دروس القسم');
+  },
   async 'save-section'(id) {
-    const sec = structuredClone(ui.sections[id]);
-    sec.title = sec.title.trim();
-    if (!sec.title || sec.lessons.some(l => !l.title.trim())) fail('اكتب عنوان القسم وعنوان كل درس');
-    if (sec.lessons.some(l => l.url && !safeUrl(l.url))) fail('رابط الدرس يجب أن يبدأ بـ https://');
-    sec.programWeight = clampPct(sec.programWeight);
-    sec.inPersonWeight = clampPct(sec.inPersonWeight);
-    sec.onlineWeight = 100 - sec.inPersonWeight;
-    const result = await api.saveSection(sec);
+    const { title, state, programWeight, inPersonWeight } = ui.sections[id];
+    if (!title.trim()) fail('اكتب عنوان القسم');
+    const inPerson = clampPct(inPersonWeight);
+    const result = await api.saveSection(id, { title: title.trim(), state, programWeight: clampPct(programWeight), inPersonWeight: inPerson, onlineWeight: 100 - inPerson });
     delete ui.sections[id];
     await contentChanged(result, 'حُفظ القسم');
   },

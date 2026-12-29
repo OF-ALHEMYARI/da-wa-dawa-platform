@@ -61,7 +61,7 @@ export const hasContent = section => section.state === 'open' || section.state =
 
 export function buildProgram(plan, lectures) {
   const sections = plan.sections.filter(s => s.state !== 'hidden')
-    .map(s => ({ ...s, lessons: hasContent(s) ? s.lessons : [] }));
+    .map(s => ({ ...s, lessons: hasContent(s) ? s.lessons.filter(l => !l.hidden) : [] }));
   const states = new Map(sections.filter(hasContent).map(s => [s.id, s.state]));
   const published = {};
   for (const lec of lectures) {

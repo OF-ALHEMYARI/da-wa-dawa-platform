@@ -5,9 +5,9 @@ import { heroView } from './views-public.js';
 import { app, area, button, can, check, fileButton, input, isOwner, isStaff, lectureCard, muted, pill, select, siteUrl, stat, texts, today, ui } from './ui.js';
 
 export const PERMS = [
-  ['content', 'إدارة المحتوى', 'الأقسام والدروس ونشر المحاضرات والإظهار والإخفاء'],
+  ['content', 'إدارة المحتوى', 'المساران الحضوري والأونلاين والأقسام، مع النشر والإظهار والإخفاء'],
   ['grades', 'الدرجات', 'الصدارة واعتماد درجات الطلاب'],
-  ['teach', 'شيخ', 'إضافة المحاضرات وتصحيح الإجابات بلا أسماء'],
+  ['teach', 'شيخ', 'إضافة المحاضرات الحضورية وتصحيح الإجابات بلا أسماء'],
   ['media', 'إعلامي', 'رفع الصور والإعلانات في الواجهة'],
   ['remind', 'التذكير', 'نشر التنبيهات وإرسالها بواتساب']
 ];
@@ -15,8 +15,9 @@ export const PERMS = [
 // needs: ما يجب تحميله قبل عرض التبويب
 export const TABS = [
   { id: 'grades', label: 'الدرجات', perm: 'grades', needs: ['lectures', 'students', 'essays'], view: gradesView },
-  { id: 'content', label: 'المحتوى', perm: 'content', needs: ['plan', 'lectures'], view: contentView },
-  { id: 'lectures', label: 'المحاضرات', perm: 'teach', needs: ['plan', 'lectures'], view: lecturesView },
+  { id: 'inperson', label: 'المسار الحضوري', perm: 'content', orPerm: 'teach', needs: ['plan', 'lectures'], view: inPersonView },
+  { id: 'online', label: 'المسار الأونلاين', perm: 'content', needs: ['plan', 'lectures'], view: onlineView },
+  { id: 'sections', label: 'الأقسام', perm: 'content', needs: ['plan', 'lectures'], view: sectionsView },
   { id: 'essays', label: 'التصحيح', perm: 'teach', needs: ['lectures', 'essays'], view: essaysView },
   { id: 'ads', label: 'الإعلانات', perm: 'media', needs: ['ads'], view: adsTabView },
   { id: 'remind', label: 'التذكير', perm: 'remind', needs: [], ownerNeeds: ['students', 'accounts'], view: remindView },
@@ -25,7 +26,7 @@ export const TABS = [
   { id: 'front', label: 'الواجهة', owner: true, needs: [], view: frontView },
   { id: 'settings', label: 'الإعدادات', owner: true, needs: [], view: settingsView }
 ];
-export const myTabs = () => (isStaff() ? TABS.filter(t => (t.owner ? isOwner() : can(t.perm))) : []);
+export const myTabs = () => (isStaff() ? TABS.filter(t => (t.owner ? isOwner() : can(t.perm) || can(t.orPerm))) : []);
 
 const data = () => app.data;
 const lecturesById = () => new Map(data().lectures.map(l => [l.id, l]));
@@ -82,49 +83,82 @@ function gradesView() {
     </section>`;
 }
 
-// ==================== المحتوى ====================
+// ==================== المساران: الحضوري والأونلاين ====================
 const STATES = [['open', 'مفتوح للطلاب'], ['soon', 'قريباً (العنوان فقط)'], ['done', 'انتهى (يُعرض بلا إجابات جديدة)'], ['hidden', 'مخفي']];
 const stateLabel = s => STATES.find(([id]) => id === s)[1];
+const statePill = sec => pill(hasContent(sec) ? 'open' : 'locked', stateLabel(sec.state));
 
-function contentView() {
-  const pending = data().lectures.filter(l => !l.published);
-  const published = data().lectures.filter(l => l.published);
-  const lectureItem = l => html`<details class="q-block" id="pub_${l.id}"><summary><span class="grow">${l.title}${l.date && html`<br><small class="muted">${formatDate(l.date, l.time)}</small>`}</span>${pill(l.published ? 'open' : 'pending', l.published ? 'ظاهرة' : 'مخفية')}</summary>
-    ${lectureCard(l)}<ol>${l.questions.map(q => html`<li>${q.text}${q.type === 'mcq' && html`<br><small class="muted">${q.options.join('، ')}. الصحيح: ${q.options[q.correctIndex]}</small>`}</li>`)}</ol>
-    <div class="actions">${l.published ? button('hide-lecture', 'إخفاء عن الطلاب', { id: l.id, kind: 'outline', small: true }) : button('publish-lecture', 'نشر للطلاب', { id: l.id, small: true })}
-      ${button('edit-lecture', 'تعديل', { id: l.id, kind: 'outline', small: true })}
-      ${button('delete-lecture', 'حذف', { id: l.id, kind: 'danger', small: true })}</div></details>`;
-  const sum = data().plan.sections.filter(s => s.state !== 'hidden').reduce((a, s) => a + s.programWeight, 0);
-  return html`
-    ${ui.lecture && lectureForm()}
-    <section class="card"><h2>المحاضرات الحضورية</h2>
-      ${data().lectures.length === 0 && muted('لا توجد محاضرات بعد. يضيفها المشايخ من تبويب «المحاضرات».')}
-      ${pending.length > 0 && html`<h3>تنتظر النشر (${pending.length})</h3>${pending.map(lectureItem)}`}
-      ${published.length > 0 && html`<h3>المنشورة (${published.length})</h3>${published.map(lectureItem)}`}
-    </section>
-    <section class="card"><h2>الأقسام والدروس الأونلاين</h2>
-      ${sum !== 100 && html`<p class="notice notice-warn">مجموع أوزان الأقسام الظاهرة ${sum}%. تُحسب النسبة العامة بالتناسب مع المجموع.</p>`}
-      ${data().plan.sections.map(sectionEditor)}
-      <div class="actions">${button('add-section', 'إضافة قسم', { kind: 'outline' })}</div>
-    </section>`;
+// المسار الحضوري: من لديه صلاحية المحتوى يدير كل المحاضرات، والشيخ يرى محاضراته فقط
+function inPersonView() {
+  if (ui.lecture) return lectureForm();
+  if (!can('content')) return myLecturesView();
+  const pending = data().lectures.filter(l => !l.published).length;
+  return html`<section class="card"><div class="row-between"><h2>المسار الحضوري</h2>${button('new-lecture', 'محاضرة جديدة')}</div>
+      ${muted('محاضرات المشايخ وأسئلتها وصفحات الكتاب لكل محاضرة، مرتبة بحسب الأقسام.')}
+      ${pending > 0 && html`<p class="notice">محاضرات تنتظر النشر: <strong>${pending}</strong></p>`}</section>
+    ${data().plan.sections.map(sec => {
+      const list = data().lectures.filter(l => l.sectionId === sec.id).sort((a, b) => a.published - b.published || (a.date || '9').localeCompare(b.date || '9'));
+      return html`<section class="card" id="track_${sec.id}"><div class="row-between"><h2>${sec.title}</h2>${statePill(sec)}</div>
+        ${list.length === 0 && muted('لا توجد محاضرات في هذا القسم.')}${list.map(l => lectureItem(l, sec))}
+        <div class="actions">${button('new-lecture', 'إضافة محاضرة هنا', { id: sec.id, kind: 'outline', small: true })}</div></section>`;
+    })}`;
+}
+const lectureItem = (l, sec) => html`<details class="q-block" id="pub_${l.id}"><summary><span class="grow">${l.title}${l.date && html`<br><small class="muted">${formatDate(l.date, l.time)}</small>`}</span>
+    ${!l.published ? pill('pending', 'تنتظر النشر') : hasContent(sec) ? pill('open', 'ظاهرة') : pill('locked', 'تظهر عند فتح القسم')}</summary>
+  ${lectureCard(l)}<ol>${l.questions.map(q => html`<li>${q.text}${q.type === 'mcq' && html`<br><small class="muted">${q.options.join('، ')}. الصحيح: ${q.options[q.correctIndex]}</small>`}</li>`)}</ol>
+  ${l.file && html`<div class="actions">${fileButton(l.file)}</div>`}
+  <div class="actions">${l.published ? button('hide-lecture', 'إخفاء عن الطلاب', { id: l.id, kind: 'outline', small: true }) : button('publish-lecture', 'نشر للطلاب', { id: l.id, small: true })}
+    ${button('edit-lecture', 'تعديل', { id: l.id, kind: 'outline', small: true })}${button('delete-lecture', 'حذف', { id: l.id, kind: 'danger', small: true })}</div></details>`;
+
+function myLecturesView() {
+  const mine = data().lectures.filter(l => l.by === app.session.email);
+  return html`<section class="card"><div class="row-between"><h2>محاضراتي</h2>${button('new-lecture', 'محاضرة جديدة')}</div>
+    ${mine.length === 0 && muted('لم تضف محاضرات بعد.')}
+    ${mine.map(l => html`<div class="list-row"><div class="grow"><strong>${l.title}</strong>${l.date && html`<br><small class="muted">${formatDate(l.date, l.time)}</small>`}</div>
+      ${pill(l.published ? 'open' : 'pending', l.published ? 'منشورة' : 'تنتظر النشر')}${!l.published && button('edit-lecture', 'تعديل', { id: l.id, kind: 'outline', small: true })}</div>`)}
+  </section>`;
 }
 
-function sectionEditor(saved, index) {
-  const sec = ui.sections[saved.id] ??= structuredClone(saved);
-  const p = `sections.${sec.id}`;
-  return html`<details class="q-block" id="edit_${sec.id}"><summary><span class="grow">${saved.title}</span>${pill(hasContent(saved) ? 'open' : 'locked', stateLabel(saved.state))}</summary>
-    <div class="grid-2">${input(`${p}.title`, 'عنوان القسم')}${select(`${p}.state`, 'حالة القسم', STATES)}</div>
-    <div class="grid-weights">${input(`${p}.programWeight`, 'وزنه من البرنامج %', { type: 'number' })}${input(`${p}.inPersonWeight`, 'الحضوري %', { type: 'number' })}
-      <p class="hint">الأونلاين يكمل الباقي إلى 100%.</p></div>
-    <h3>الدروس الأونلاين</h3>
-    ${sec.lessons.map((l, i) => html`<fieldset class="q-block"><legend>الدرس ${i + 1}</legend>
-      ${input(`${p}.lessons.${i}.title`, 'العنوان')}
-      <div class="grid-2">${input(`${p}.lessons.${i}.date`, 'التاريخ', { type: 'date' })}${input(`${p}.lessons.${i}.time`, 'الوقت', { type: 'time' })}</div>
-      ${input(`${p}.lessons.${i}.url`, 'رابط الدرس (Zoom أو YouTube أو غيرهما)', { type: 'url', placeholder: 'https://', max: 500 })}
-      ${fileField(`${p}.lessons.${i}`, l.file)}
+// المسار الأونلاين: دروس كل قسم
+function onlineView() {
+  return html`<section class="card"><h2>المسار الأونلاين</h2>
+      ${muted('دروس كل قسم: الرابط والموعد وصفحات الكتاب. افتح القسم وعدّل دروسه ثم احفظ.')}
+      ${data().plan.sections.map(lessonsEditor)}</section>`;
+}
+function lessonsEditor(sec) {
+  const lessons = ui.lessons[sec.id] ??= structuredClone(sec.lessons);
+  const p = `lessons.${sec.id}`;
+  return html`<details class="q-block" id="online_${sec.id}"><summary><span class="grow">${sec.title}<br><small class="muted">عدد الدروس: ${sec.lessons.length}</small></span>${statePill(sec)}</summary>
+    ${lessons.length === 0 && muted('لا توجد دروس في هذا القسم.')}
+    ${lessons.map((l, i) => html`<fieldset class="q-block"><legend>الدرس ${i + 1}</legend>
+      ${input(`${p}.${i}.title`, 'العنوان')}
+      <div class="grid-2">${input(`${p}.${i}.date`, 'التاريخ', { type: 'date' })}${input(`${p}.${i}.time`, 'الوقت', { type: 'time' })}</div>
+      ${input(`${p}.${i}.url`, 'رابط الدرس (Zoom أو YouTube أو غيرهما)', { type: 'url', placeholder: 'https://', max: 500 })}
+      ${fileField(`${p}.${i}`, l.file)}
+      ${check(`${p}.${i}.hidden`, 'إخفاء هذا الدرس عن الطلاب')}
       <div class="actions">${button('remove-lesson', 'حذف الدرس', { id: sec.id, extra: i, kind: 'danger', small: true })}</div></fieldset>`)}
-    <div class="actions">${button('add-lesson', 'إضافة درس', { id: sec.id, kind: 'outline' })}${button('save-section', 'حفظ القسم', { id: sec.id })}
-      ${index > 0 && button('section-up', 'رفع القسم للأعلى', { id: sec.id, kind: 'outline' })}${button('delete-section', 'حذف القسم', { id: sec.id, kind: 'danger' })}</div>
+    <div class="actions">${button('add-lesson', 'إضافة درس', { id: sec.id, kind: 'outline' })}${button('save-lessons', 'حفظ دروس القسم', { id: sec.id })}</div>
+  </details>`;
+}
+
+// الأقسام مشتركة بين المسارين: العنوان والحالة والأوزان والترتيب
+function sectionsView() {
+  const sum = data().plan.sections.filter(s => s.state !== 'hidden').reduce((a, s) => a + s.programWeight, 0);
+  return html`<section class="card"><h2>الأقسام</h2>
+    ${muted('كل قسم يجمع محاضراته الحضورية ودروسه الأونلاين. من هنا تفتحه للطلاب أو تخفيه، وتحدد وزن كل مسار.')}
+    ${sum !== 100 && html`<p class="notice notice-warn">مجموع أوزان الأقسام الظاهرة ${sum}%. تُحسب النسبة العامة بالتناسب مع المجموع.</p>`}
+    ${data().plan.sections.map(sectionEditor)}
+    <div class="actions">${button('add-section', 'إضافة قسم', { kind: 'outline' })}</div></section>`;
+}
+function sectionEditor({ id, title, state, programWeight, inPersonWeight }, index) {
+  ui.sections[id] ??= { title, state, programWeight, inPersonWeight };
+  const p = `sections.${id}`;
+  return html`<details class="q-block" id="edit_${id}"><summary><span class="grow">${title}</span>${statePill({ state })}</summary>
+    <div class="grid-2">${input(`${p}.title`, 'عنوان القسم')}${select(`${p}.state`, 'حالة القسم', STATES)}</div>
+    <div class="grid-weights">${input(`${p}.programWeight`, 'وزنه من البرنامج %', { type: 'number' })}${input(`${p}.inPersonWeight`, 'المسار الحضوري %', { type: 'number' })}
+      <p class="hint">المسار الأونلاين يكمل الباقي إلى 100%.</p></div>
+    <div class="actions">${button('save-section', 'حفظ القسم', { id })}
+      ${index > 0 && button('section-up', 'رفع القسم للأعلى', { id, kind: 'outline' })}${button('delete-section', 'حذف القسم', { id, kind: 'danger' })}</div>
   </details>`;
 }
 
@@ -139,7 +173,6 @@ function fileField(path, file) {
   </div>`;
 }
 
-// ==================== المشايخ ====================
 function lectureForm() {
   const form = ui.lecture;
   return html`<section class="card" id="lectureForm"><h2>${form.id ? 'تعديل المحاضرة' : 'محاضرة جديدة'}</h2>
@@ -166,16 +199,7 @@ function lectureForm() {
   </section>`;
 }
 
-function lecturesView() {
-  const mine = data().lectures.filter(l => l.by === app.session.email);
-  return html`
-    ${ui.lecture ? lectureForm() : html`<section class="card"><div class="row-between"><h2>محاضراتي</h2>${button('new-lecture', 'محاضرة جديدة')}</div>
-      ${mine.length === 0 && muted('لم تضف محاضرات بعد.')}
-      ${mine.map(l => html`<div class="list-row"><div class="grow"><strong>${l.title}</strong>${l.date && html`<br><small class="muted">${formatDate(l.date, l.time)}</small>`}</div>
-        ${pill(l.published ? 'open' : 'pending', l.published ? 'منشورة' : 'تنتظر النشر')}${(!l.published || can('content')) && button('edit-lecture', 'تعديل', { id: l.id, kind: 'outline', small: true })}</div>`)}
-    </section>`}`;
-}
-
+// ==================== التصحيح ====================
 function essaysView() {
   const open = data().essays.filter(e => e.status !== 'approved').sort((a, b) => a.status === b.status ? a.id.localeCompare(b.id) : a.status === 'pending' ? -1 : 1);
   return html`<section class="card"><div class="row-between"><h2>تصحيح الإجابات النصية</h2>${button('refresh', 'تحديث', { small: true, kind: 'outline' })}</div>
@@ -221,8 +245,8 @@ function remindView() {
   ui.remind.session = chosen?.id || '';
   ui.remind.text ??= reminderText(chosen, siteUrl(), texts().bookTitle);
   return html`<section class="card"><h2>إرسال تذكير</h2>
-    ${sessions.length > 0 ? select('remind.session', 'الموعد', sessions.map(s => [s.id, `${formatDate(s.date, s.time)}: ${s.title}`]), true)
-      : muted('لا توجد مواعيد قادمة. أضف التواريخ من تبويب «المحتوى»، أو اكتب رسالة.')}
+    ${sessions.length > 0 ? select('remind.session', 'الموعد', sessions.map(s => [s.id, `${s.kind === 'online' ? 'أونلاين' : 'حضوري'}، ${formatDate(s.date, s.time)}: ${s.title}`]), true)
+      : muted('لا توجد مواعيد قادمة. أضف التواريخ من أحد المسارين، أو اكتب رسالة.')}
     ${area('remind.text', 'الرسالة', { rows: 8, max: 1000 })}
     <div class="actions remind-actions" id="sendLinks">${sendLinks()}</div>
     <ul class="muted"><li>واتساب: يفتح والرسالة جاهزة، فتختار مجموعة البرنامج وترسل.</li>
@@ -317,7 +341,7 @@ function frontView() {
       <div class="grid-2">${input('front.bookTitle', 'اسم الكتاب (ويظهر في رسائل التذكير)', { max: 40 })}${input('front.bookAuthor', 'المؤلف', { max: 60 })}
         ${input('front.bookPlace', 'السطر أسفل الغلاف', { max: 60 })}${input('front.period', 'مدة البرنامج', { max: 60 })}
         ${input('front.bookQuote', 'الاقتباس في أول صفحة', { max: 160 })}${input('front.bookQuoteSource', 'مصدر الاقتباس', { max: 60 })}</div>
-      ${muted('عناوين الأقسام داخل الكتاب تتغير من تبويب «المحتوى».')}
+      ${muted('عناوين الأقسام داخل الكتاب تتغير من تبويب «الأقسام».')}
       <div class="actions">${button('save-front', 'حفظ ونشر')}${button('cancel-front', 'تراجع عن التغييرات', { kind: 'outline' })}</div>
     </section>
     <section class="card"><h2>المعاينة قبل الحفظ</h2><div id="frontPreview">${frontPreview()}</div></section>`;
