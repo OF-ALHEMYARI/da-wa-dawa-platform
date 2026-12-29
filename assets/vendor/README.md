@@ -5,7 +5,7 @@
 ```js
 export { initializeApp } from 'firebase/app';
 export { getAuth, GoogleAuthProvider, signInWithPopup, signInWithCredential, signOut, onAuthStateChanged, connectAuthEmulator, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, sendEmailVerification } from 'firebase/auth';
-export { getFirestore, connectFirestoreEmulator, doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc, writeBatch, query, where, serverTimestamp, Bytes } from 'firebase/firestore/lite';
+export { getFirestore, connectFirestoreEmulator, doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc, writeBatch, query, where, serverTimestamp, Bytes, getCount } from 'firebase/firestore/lite';
 ```
 
 - `pdf-lib.js`: ‏pdf-lib 1.17.1، رخصة MIT. تُحمّل فقط عند رفع صفحات الكتاب.

@@ -32,7 +32,7 @@ beforeEach(async () => {
     await put('ads/on', { visible: true }); await put('ads/off', { visible: false });
     await put('students/s1', blank); await put('accounts/s1', { email: 's1@test.com', reminders: true });
     await put('students/s2', blank); await put('accounts/s2', { email: 's2@test.com', reminders: true });
-    for (const p of ['admin', 'teach', 'content', 'grades', 'media', 'remind']) await put(`roles/${p}@test.com`, { name: p, perms: [p] });
+    for (const p of ['admin', 'teach', 'content', 'grades', 'contests', 'media', 'remind', 'front', 'settings', 'people']) await put(`roles/${p}@test.com`, { name: p, perms: [p] });
   });
 });
 const submit = (db, uid, { lecture = 'L', answers = { q1: 0 }, essayId = 'e1', extra = {}, essay = {} } = {}) => {
@@ -169,13 +169,57 @@ const request = (by, extra = {}) => ({ name: 'خالد', email: 'new@test.com', 
 test('الصلاحيات الكاملة: كل الإدارة، بلا حسابات ولا منح صلاحيات ولا إزالة', async () => {
   const d = user('admin');
   for (const c of ['students', 'essays', 'lectures', 'keys', 'ads']) await ok(getDocs(collection(d, c)));
-  await ok(updateDoc(doc(d, 'public/site'), { registrationOpen: false, texts: { title: 'x' }, logo: '', hideBook: true }));
+  await ok(updateDoc(doc(d, 'public/site'), { registrationOpen: false })); await ok(updateDoc(doc(d, 'public/site'), { texts: { title: 'x' }, logo: '', hideBook: true }));
   await ok(updateDoc(doc(d, 'config/program'), { portalOpen: false, whatsappUrl: '' }));
   await ok(updateDoc(doc(d, 'config/program'), { sections: [], lectures: {} })); await ok(updateDoc(doc(d, 'config/program'), { notice: null }));
   for (const c of ['accounts', 'roles', 'files', 'requests']) await no(getDocs(collection(d, c)));
   await no(getDoc(doc(d, 'accounts/s1'))); await no(deleteDoc(doc(d, 'students/s1'))); await no(updateDoc(doc(d, 'students/s1'), { active: false }));
   await no(setDoc(doc(d, 'roles/new@test.com'), { name: 'x', perms: ['teach'] })); await no(deleteDoc(doc(d, 'roles/teach@test.com')));
   await no(setDoc(doc(d, 'roles/admin@test.com'), { name: 'x', perms: ['admin'], owner: true }));
+});
+
+test('كل صلاحية تفتح بابها وحده', async () => {
+  let n = 0; // قيمة جديدة في كل مرة، فالكتابة بلا تغيير مسموحة ولا أثر لها
+  const writes = {
+    front: d => updateDoc(doc(d, 'public/site'), { texts: { title: `${n++}` } }),
+    settings: async d => { await updateDoc(doc(d, 'public/site'), { registrationOpen: n++ }); await updateDoc(doc(d, 'config/program'), { whatsappUrl: `${n++}` }); },
+    contests: d => updateDoc(doc(d, 'config/program'), { contests: [{ id: n++ }] }),
+    people: d => setDoc(doc(d, `requests/${n++}`), { ...request(''), title: 'شيخ', by: d.by }),
+    remind: d => updateDoc(doc(d, 'config/program'), { notice: { text: `${n++}` } }),
+    media: d => updateDoc(doc(d, 'public/site'), { ads: [n++] }),
+    grades: d => updateDoc(doc(d, 'students/s1'), { grades: { q2: n++ } })
+  };
+  for (const who of Object.keys(writes)) for (const what of Object.keys(writes)) {
+    const d = user(who); d.by = `${who}@test.com`;
+    await (who === what ? ok : no)(writes[what](d));
+  }
+  for (const p of ['grades', 'contests']) for (const c of ['students', 'activity', 'keys']) await ok(getDocs(collection(user(p), c)));
+  for (const p of ['front', 'settings', 'people', 'media', 'remind', 'teach']) for (const c of ['students', 'activity', 'accounts']) await no(getDocs(collection(user(p), c)));
+});
+
+test('المسار: يختاره الطالب من القائمة، ووقت الإجابة من الخادم', async () => {
+  await no(join(user('n1'), 'n1', { track: 'x' })); await ok(join(user('n1'), 'n1', { track: 'online' }));
+  const d = user('s1');
+  await ok(updateDoc(doc(d, 'students/s1'), { track: 'inPerson' })); await no(updateDoc(doc(d, 'students/s1'), { track: 'all' }));
+  await no(updateDoc(doc(d, 'students/s2'), { track: 'online' })); await no(updateDoc(doc(user('grades'), 'students/s1'), { track: 'all' }));
+  await no(submit(d, 's1', { extra: { 'times.L': new Date(0) } })); await no(submit(d, 's1', { extra: { 'times.other': serverTimestamp() } }));
+  await ok(submit(d, 's1', { extra: { 'times.L': serverTimestamp() } }));
+});
+
+test('الدخول والوقت: لليوم الحالي فقط، ولا يزيد على الوقت الفعلي', async () => {
+  const day = String(Math.floor((Date.now() + 108e5) / 864e5)), other = String(day - 1);
+  const put = (d, uid, today, extra = {}) => setDoc(doc(d, `activity/${uid}`), { last: serverTimestamp(), days: { [day]: { n: 1, m: 0, first: serverTimestamp(), ...today } }, ...extra });
+  const change = (d, fields) => updateDoc(doc(d, 'activity/s1'), { last: serverTimestamp(), ...Object.fromEntries(Object.entries(fields).map(([k, v]) => [k.startsWith('days') ? k : `days.${day}.${k}`, v])) });
+  const d = user('s1');
+  await no(put(d, 's2')); await no(put(user('ghost'), 'ghost')); await no(put(d, 's1', { m: 5 })); await no(put(d, 's1', { n: 2 })); await no(put(d, 's1', {}, { x: 1 }));
+  await no(put(d, 's1', { first: new Date(0) }));
+  await ok(put(d, 's1')); await ok(getDoc(doc(d, 'activity/s1'))); await no(getDoc(doc(user('s2'), 'activity/s1'))); await no(getDocs(collection(d, 'activity')));
+  await ok(change(d, { n: 2 })); await no(change(d, { n: 4 })); await no(change(d, { n: 1 })); await no(change(d, { m: 30 })); await no(change(d, { first: serverTimestamp() }));
+  await no(change(d, { [`days.${other}`]: { n: 1, m: 0, first: serverTimestamp() } })); await no(updateDoc(doc(d, 'activity/s1'), { [`days.${day}.n`]: 3 }));
+  await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'activity/s1'), { last: new Date(Date.now() - 30 * 6e4), days: { [other]: { n: 1, m: 9, first: new Date() } } }));
+  await no(change(d, { [`days.${day}`]: { n: 1, m: 40, first: serverTimestamp() } }));
+  await ok(change(d, { [`days.${day}`]: { n: 1, m: 28, first: serverTimestamp() } }));
+  await no(deleteDoc(doc(d, 'activity/s1'))); await ok(deleteDoc(doc(owner(), 'activity/s1')));
 });
 
 test('طلب إضافة شخص: لا أثر له قبل موافقة المالك، ولا يغيّره صاحبه', async () => {
@@ -187,7 +231,7 @@ test('طلب إضافة شخص: لا أثر له قبل موافقة المال�
   for (const bad of [{ status: 'approved' }, { by: 'teach@test.com' }, { perms: ['owner'] }, { perms: [] }, { email: 'New@test.com' }, { email: 'a/b@test.com' }, { extra: 1 }]) {
     await no(setDoc(doc(d, 'requests/bad'), request('admin@test.com', bad)));
   }
-  for (const p of ['teach', 'content', 'grades', 'media', 'remind']) {
+  for (const p of ['teach', 'content', 'grades', 'contests', 'media', 'remind', 'front', 'settings']) {
     await no(setDoc(doc(user(p), 'requests/x'), request(`${p}@test.com`))); await no(getDoc(doc(user(p), 'requests/r1')));
   }
   await ok(getDocs(query(collection(owner(), 'requests'), where('status', '==', 'pending'))));

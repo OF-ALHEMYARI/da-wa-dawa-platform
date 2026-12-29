@@ -1,11 +1,12 @@
 // التشغيل: العرض، الأحداث، والإجراءات.
 import * as api from './api.js';
-import { buildLecture, gradesCsv, html, lectureToForm, newLecture, newQuestion, clampPct, normalizeEmail, parseGrade, reminderText, safeUrl, upcomingSessions } from './core.js';
+import { buildLecture, gradesCsv, html, lectureToForm, newContest, newLecture, newQuestion, clampPct, normalizeEmail, parseGrade, reminderText, safeUrl, TRACKS, upcomingSessions } from './core.js';
 import { $, app, can, getPath, isOwner, isStaff, saveAs, setPath, siteUrl, texts, toast, today, ui } from './ui.js';
 import { DEFAULT_LOGO } from './defaults.js';
 import { landingView, registerView, studentView, verifyView } from './views-public.js';
-import { answerKeys, frontDraft, LIVE, myGroups, myTabs, navView, PERMS, requestAlert, requestList, subnavView } from './views-staff.js';
+import { answerKeys, blankPerson, contestRanking, frontDraft, LIVE, myGroups, myTabs, navView, PERMS, personFrom, presetPerms, requestAlert, requestList, subnavView } from './views-staff.js';
 import { mountBook, mountTilt, turn } from './book.js';
+import { startActivity, stopActivity } from './activity.js';
 
 const THEME_KEY = 'da_wa_dawa_theme';
 const BRAND_KEY = 'da_wa_dawa_brand';
@@ -23,7 +24,11 @@ function currentView() {
   }
   return app.session.student ? studentView(false) : registerView();
 }
-const load = name => (name === 'requests' ? api.loadRequests(isOwner() ? '' : app.session.email) : api.loaders[name]());
+const load = name => {
+  if (name === 'requests') return api.loadRequests(isOwner() ? '' : app.session.email);
+  if (name === 'counts') return api.loadCounts({ students: can('grades') || can('contests'), essays: can('teach') || can('grades') });
+  return api.loaders[name]();
+};
 const tabNeeds = tab => tab.needs?.() || [];
 const currentTab = () => myTabs().find(t => t.id === ui.tab) || myTabs()[0];
 
@@ -87,7 +92,7 @@ async function openTab(id, force = false) {
   ui.tab = tab.id;
   ui.last[tab.group] = tab.id;
   render();
-  const missing = tabNeeds(tab).filter(n => force || !app.data[n]);
+  const missing = tabNeeds(tab).filter(n => force || !app.data[n] || n === 'counts');
   if (!missing.length) return;
   const loaded = await Promise.all(missing.map(load));
   missing.forEach((n, i) => { app.data[n] = loaded[i]; });
@@ -131,6 +136,7 @@ async function startSession(user) {
   }
   app.ready = true;
   render();
+  if (app.session?.student?.active) startActivity(user.uid); else stopActivity();
   if (app.session && isStaff() && !app.error) await run(() => openTab(ui.tab));
   checkRequests();
 }
@@ -257,12 +263,14 @@ const actions = {
   async register() {
     const name = ui.register.name.trim().replace(/\s+/g, ' ');
     if (name.length < 2) fail('اكتب اسمك الكامل');
-    await api.register(app.session.user, name, ui.register.reminders);
+    if (!ui.register.track) fail('اختر مسارك');
+    await api.register(app.session.user, { ...ui.register, name });
     await startSession(app.session.user);
   },
   'go-to'(id) {
     const target = $(id);
     for (let d = target; d; d = d.parentElement?.closest('details')) if (d.tagName === 'DETAILS') d.open = true;
+    if (!target) return;
     target.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
   },
   async 'toggle-lesson'(id) {
@@ -400,6 +408,41 @@ const actions = {
     done('أُعيدت الإجابة إلى الشيخ');
   },
 
+  // ---------- المسابقات ----------
+  'new-contest'() { ui.contest = { ...newContest(), count: '3' }; render(); $('contest.title').focus(); },
+  'edit-contest'(id) { const c = byId(app.program.contests, id); ui.contest = { ...structuredClone(c), count: String(c.count) }; render(); scrollTo(0, 0); },
+  'cancel-contest'() { ui.contest = null; render(); },
+  'criterion-up'(key) {
+    const { order } = ui.contest, i = order.indexOf(key);
+    order.splice(i - 1, 2, key, order[i - 1]);
+    render();
+  },
+  async 'save-contest'() {
+    const { contest } = ui;
+    const next = { ...contest, title: contest.title.trim(), note: contest.note.trim(), count: Number(contest.count), id: contest.id || `contest-${crypto.randomUUID()}` };
+    if (!next.title) fail('اكتب اسم المسابقة');
+    if (next.from && next.to && next.from > next.to) fail('تاريخ البداية بعد تاريخ النهاية');
+    await commitContests(list => (contest.id ? list.map(c => (c.id === next.id ? { ...next, winners: c.winners } : c)) : [next, ...list]));
+    ui.contest = null;
+    done('حُفظت المسابقة');
+  },
+  async 'announce-winners'(id) {
+    const contest = byId(app.program.contests, id);
+    const winners = contestRanking(contest).filter(s => s.rank <= contest.count).map(({ name, rank }) => ({ name, rank }));
+    if (!confirm(`إعلان الفائزين في صفحة الطلاب؟\n${winners.map(w => `${w.rank}. ${w.name}`).join('\n')}`)) return;
+    await commitContests(list => list.map(c => (c.id === id ? { ...c, visible: true, winners } : c)));
+    done('أُعلن الفائزون في صفحة الطلاب');
+  },
+  async 'cancel-winners'(id) {
+    await commitContests(list => list.map(c => (c.id === id ? { ...c, winners: null } : c)));
+    done('أُلغي الإعلان');
+  },
+  async 'delete-contest'(id) {
+    if (!confirm(`حذف مسابقة «${byId(app.program.contests, id).title}»؟`)) return;
+    await commitContests(list => list.filter(c => c.id !== id));
+    done('حُذفت المسابقة');
+  },
+
   // ---------- الإعلانات ----------
   async 'save-ad'() {
     const { ad } = ui;
@@ -450,30 +493,26 @@ const actions = {
   // ---------- المالك ----------
   async 'save-person'() {
     const { person } = ui;
-    const email = normalizeEmail(person.email), name = person.name.trim();
-    const perms = person.perms.admin ? ['admin'] : PERMS.map(([id]) => id).filter(id => person.perms[id]);
+    const email = normalizeEmail(person.email), name = person.name.trim(), title = person.preset || person.title.trim();
+    const perms = PERMS.map(([id]) => id).filter(id => person.perms[id]);
     if (!name || !email) fail('اكتب الاسم وإيميلاً صحيحاً');
-    if (email === app.session.email) fail('هذا إيميلك، ولديك كل الصلاحيات');
+    if (email === app.session.email) fail('هذا إيميلك أنت');
     if (!perms.length) fail('اختر صلاحية واحدة على الأقل');
     if (!isOwner()) {
-      await api.sendRequest(email, name, perms, app.session.email);
+      await api.sendRequest({ email, name, title, perms, by: app.session.email });
       app.data.requests = await load('requests');
       ui.person = null;
-      done('وصل الطلب إلى المالك. تعمل الصلاحيات بعد موافقته');
+      done('وصل الطلب إلى الرئيس. تعمل الصلاحيات بعد موافقته');
       return;
     }
-    await api.saveRole(email, name, perms, byId(app.data.roles, email)?.by);
+    await api.saveRole({ email, name, title, perms, by: byId(app.data.roles, email)?.by });
     app.data.roles = await api.loaders.roles();
     ui.person = null;
     done('حُفظت الصلاحيات. تظهر لصاحبها عند دخوله أو تحديث الصفحة');
   },
-  'new-person'() { ui.person = { email: '', name: '', editing: false, perms: {} }; render(); $('person.name').focus(); },
-  'edit-person'(id) {
-    const r = byId(app.data.roles, id);
-    ui.person = { email: id, name: r.name, editing: true, perms: Object.fromEntries(r.perms.map(p => [p, true])) };
-    render();
-    scrollTo(0, 0);
-  },
+  'new-person'() { ui.person = blankPerson(); render(); $('person.name').focus(); },
+  'edit-person'(id) { ui.person = personFrom(byId(app.data.roles, id)); render(); scrollTo(0, 0); },
+  'all-perms'(all) { ui.person.perms = Object.fromEntries(PERMS.map(([id]) => [id, Boolean(all)])); render(); },
   'review-requests': () => actions.tab('people'),
   async 'approve-request'(id) {
     const r = byId(app.data.requests, id);
@@ -539,13 +578,20 @@ const actions = {
   'cancel-front'() { ui.front = null; render(); },
   'reset-logo'() { ui.front.logo = ''; render(); },
   async 'export-csv'() {
-    for (const n of ['lectures', 'students', 'accounts']) app.data[n] ??= await api.loaders[n]();
+    for (const n of ['lectures', 'students', 'accounts', 'activity']) app.data[n] ??= await api.loaders[n]();
     const emails = Object.fromEntries(app.data.accounts.map(a => [a.id, a.email]));
-    saveAs(`da-wa-dawa-grades-${today()}.csv`, gradesCsv(app.program, answerKeys(), app.data.students, emails), 'text/csv;charset=utf-8');
+    saveAs(`da-wa-dawa-grades-${today()}.csv`, gradesCsv(app.program, answerKeys(), app.data.students, emails, app.data.activity), 'text/csv;charset=utf-8');
   },
   async 'export-all'() { saveAs(`da-wa-dawa-database-${today()}.json`, JSON.stringify(await api.exportAll(), null, 2), 'application/json'); }
 };
 
+// يبدأ من أحدث نسخة في الخادم، فلا يمحو تعديل شخص تعديل غيره
+async function commitContests(change) {
+  const contests = change((await api.loadProgram()).contests || []);
+  if (contests.length > 50) fail('الحد 50 مسابقة. احذف مسابقة قديمة أولاً');
+  await api.saveContests(contests);
+  app.program.contests = contests;
+}
 async function commitAds(list, changed, deletedId) {
   if (list.filter(a => a.visible).length > 8) fail('الحد 8 إعلانات ظاهرة. أخفِ إعلاناً أولاً');
   await api.saveAds(list, changed, deletedId);
@@ -556,6 +602,13 @@ async function commitAds(list, changed, deletedId) {
 const changes = {
   async 'ad-image'(el) { if (el.files[0]) { ui.ad.image = await resizeImage(el.files[0]); render(); } },
   async logo(el) { if (el.files[0]) { ui.front.logo = await squareImage(el.files[0], 240); render(); } },
+  async 'my-track'(el) {
+    const { student } = app.session;
+    await api.setTrack(student.id, el.value);
+    student.track = el.value;
+    done(`مسارك الآن: ${TRACKS[el.value]}`);
+  },
+  step(el) { if (el.value) actions['go-to'](el.value); },
   async reminders(el) {
     await api.setReminders(app.session.user.uid, el.checked);
     app.session.account.reminders = el.checked;
@@ -595,7 +648,7 @@ document.addEventListener('click', e => {
 function readBound(el) {
   const path = el.dataset.bind;
   if (el.type === 'radio' && !el.checked) return;
-  setPath(path, el.type === 'checkbox' ? el.checked : el.type === 'radio' ? Number(el.value) : el.value);
+  setPath(path, el.type === 'checkbox' ? el.checked : el.type === 'radio' && el.value !== '' && !isNaN(el.value) ? Number(el.value) : el.value);
   if (path.startsWith('answers.')) localStorage.setItem(answersKey(), JSON.stringify(ui.answers));
 }
 document.addEventListener('input', e => {
@@ -611,6 +664,10 @@ document.addEventListener('change', e => {
   readBound(el);
   if (el.dataset.bind === 'remind.session') {
     ui.remind.text = reminderText(upcomingSessions(app.program, today()).find(s => s.id === el.value), siteUrl(), texts().bookTitle);
+  }
+  if (el.dataset.bind === 'person.preset') {
+    if (el.value) ui.person.perms = presetPerms(el.value);
+    render();
   }
   if ('render' in el.dataset) render();
 });

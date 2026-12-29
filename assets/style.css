@@ -454,6 +454,26 @@ input[type="checkbox"] { width: 20px; height: 20px; margin: 0; flex-shrink: 0; a
 .field { margin-bottom: 4px; }
 .actions + h3, .logo-row + h3, .q-block + h3, .lecture + h3, .grid-2 + h3, .grid-weights + h3, .file-field + h3 { margin-top: 22px; }
 
+/* ==================== مسار الطالب ==================== */
+.position { border-color: var(--primary); }
+.position h2, .position p { margin: 0 0 6px; }
+.position .field { margin-top: 14px; }
+.tracks { border: 0; padding: 0; margin: 16px 0 6px; min-width: 0; }
+.tracks legend { padding: 0; margin-bottom: 6px; font-size: 0.86rem; }
+.track { border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; margin-top: 8px; }
+.track:has(input:checked) { border-color: var(--primary); background: var(--primary-soft); }
+
+.filters { margin-top: 10px; }
+@media (max-width: 640px) { .filters { grid-template-columns: 1fr 1fr; } .filters > :first-child { grid-column: 1 / -1; } }
+
+/* ==================== المسابقات ==================== */
+tr.winner td { background: var(--primary-soft); }
+.winners { list-style: none; padding: 0; margin: 0; font-weight: 700; }
+
+/* ==================== الصلاحيات ==================== */
+.perms { gap: 0 24px; margin: 6px 0 12px; }
+.perms .option { padding: 8px 0; align-items: flex-start; }
+
 /* ==================== التذييل والخصوصية ==================== */
 .site-footer { text-align: center; padding: 0 16px 28px; font-size: 0.86rem; }
 .site-footer a, .legal a:not(.btn) { color: var(--primary); }

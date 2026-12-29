@@ -1,17 +1,24 @@
-// لوحة الإدارة. كل شخص يرى التبويبات التي منحه المالك صلاحيتها، والقواعد في firestore.rules تفرض ذلك.
-import { formatDate, gmailLinks, hasContent, html, rankStudents, reminderText, searchKey, studentMetrics, upcomingSessions, whatsappLink } from './core.js';
+// لوحة الإدارة. كل شخص يرى الصفحات التي مُنح صلاحيتها، والقواعد في firestore.rules تفرض ذلك.
+import { activitySummary, CRITERIA, dayDate, dayNumber, formatDate, formatLast, formatMinutes, formatTime, gmailLinks, hasContent, html, rankContest, rankStudents, reminderText, searchKey, studentMetrics, trackOf, TRACKS, upcomingSessions, whatsappLink } from './core.js';
 import { DEFAULT_LOGO } from './defaults.js';
 import { heroView, studentView } from './views-public.js';
 import { app, area, button, can, check, fileButton, icon, input, isOwner, isStaff, lectureCard, muted, pill, select, siteUrl, stat, texts, today, ui } from './ui.js';
 
 export const PERMS = [
-  ['admin', 'صلاحيات كاملة', 'كل ما يأتي، ومعه الواجهة والإعدادات. ويطلب إضافة أشخاص، ولا يُضافون قبل موافقة المالك. لا تشمل حسابات الطلاب ولا سحب قاعدة البيانات'],
-  ['content', 'إدارة المحتوى', 'المساران الحضوري والأونلاين والأقسام، مع النشر والإظهار والإخفاء'],
-  ['grades', 'الدرجات', 'الصدارة واعتماد درجات الطلاب'],
-  ['teach', 'شيخ', 'إضافة المحاضرات الحضورية وتصحيح الإجابات بلا أسماء'],
-  ['media', 'إعلامي', 'رفع الصور والإعلانات في الواجهة'],
-  ['remind', 'التذكير', 'نشر التنبيهات وإرسالها بواتساب']
+  ['content', 'المحتوى', 'المحاضرات الحضورية والدروس الأونلاين والأقسام وصفحات الكتاب: إضافة وتعديل ونشر وإخفاء'],
+  ['teach', 'التدريس', 'إضافة محاضراته، وتصحيح الإجابات النصية بلا أسماء'],
+  ['grades', 'الطلاب والدرجات', 'أسماء الطلاب ومساراتهم ودخولهم وإجاباتهم ودرجاتهم، واعتماد التصحيح'],
+  ['contests', 'المسابقات', 'إنشاء المسابقات وتحديد أولوياتها وإعلان الفائزين، ويرى أسماء الطلاب ودرجاتهم ودخولهم'],
+  ['media', 'الإعلانات', 'رفع الصور والإعلانات في الصفحة الرئيسية'],
+  ['remind', 'التذكير', 'نشر التنبيهات وإرسالها بواتساب'],
+  ['front', 'الواجهة', 'اسم المنصة وشعارها ونصوص الصفحة الرئيسية والكتاب'],
+  ['settings', 'الإعدادات', 'فتح التسجيل وإغلاقه، وإظهار صفحة الطلاب وإخفاؤها، ورابط واتساب'],
+  ['people', 'إضافة أشخاص', 'يطلب إضافة شخص بصلاحيات، ولا يُضاف قبل موافقة الرئيس']
 ];
+const ALL = PERMS.map(([id]) => id);
+// الصفة تحدد صلاحيات مقترحة، ويمكن تعديل كل واحدة بعدها
+export const TITLES = { 'مدير البرنامج': ALL, 'مشرف المحتوى': ['content'], 'شيخ': ['teach'], 'مسؤول الطلاب': ['grades', 'contests'], 'إعلامي': ['media'], 'مسؤول التواصل': ['media', 'remind'] };
+const OWNER_ONLY = ['الموافقة على الأشخاص، وتعديل صلاحياتهم وإزالتهم', 'إيميلات الطلاب، وإيقاف حساباتهم وحذفها', 'سحب قاعدة البيانات'];
 
 // أقسام اللوحة، وفي كل قسم صفحات قليلة. يرى الشخص ما تسمح به صلاحيته فقط
 const GROUPS = [
@@ -28,16 +35,17 @@ const TABS = [
   { id: 'inperson', group: 'content', label: 'المسار الحضوري', perms: ['content', 'teach'], needs: () => ['plan', 'lectures'], view: inPersonView },
   { id: 'online', group: 'content', label: 'المسار الأونلاين', perms: ['content'], needs: () => ['plan', 'lectures'], view: onlineView },
   { id: 'sections', group: 'content', label: 'الأقسام', perms: ['content'], needs: () => ['plan', 'lectures'], view: sectionsView },
+  { id: 'accounts', group: 'students', label: 'الطلاب', perms: ['grades'], needs: () => ['lectures', 'students', 'activity', ...(isOwner() ? ['accounts'] : [])], view: accountsView },
   { id: 'grades', group: 'students', label: 'الترتيب', perms: ['grades'], needs: () => ['lectures', 'students'], view: gradesView },
+  { id: 'contests', group: 'students', label: 'المسابقات', perms: ['contests'], needs: () => ['lectures', 'students', 'activity'], view: contestsView },
   { id: 'essays', group: 'students', label: 'التصحيح', perms: ['teach', 'grades'], needs: () => ['lectures', 'essays', ...(can('grades') ? ['students'] : [])], view: essaysView },
-  { id: 'accounts', group: 'students', label: 'الحسابات', owner: true, needs: () => ['lectures', 'students', 'accounts'], view: accountsView },
   { id: 'ads', group: 'reach', label: 'الإعلانات', perms: ['media'], needs: () => ['ads'], view: adsTabView },
   { id: 'remind', group: 'reach', label: 'التذكير', perms: ['remind'], needs: () => (isOwner() ? ['students', 'accounts'] : []), view: remindView },
-  { id: 'front', group: 'manage', label: 'الواجهة', perms: ['admin'], view: frontView },
-  { id: 'people', group: 'manage', label: 'الصلاحيات', perms: ['admin'], needs: () => ['requests', ...(isOwner() ? ['roles'] : [])], view: peopleView },
-  { id: 'settings', group: 'manage', label: 'الإعدادات', perms: ['admin'], view: settingsView }
+  { id: 'front', group: 'manage', label: 'الواجهة', perms: ['front'], view: frontView },
+  { id: 'people', group: 'manage', label: 'الصلاحيات', perms: ['people'], needs: () => ['requests', ...(isOwner() ? ['roles'] : [])], view: peopleView },
+  { id: 'settings', group: 'manage', label: 'الإعدادات', perms: ['settings'], view: settingsView }
 ];
-export const myTabs = () => (isStaff() ? TABS.filter(t => (t.owner ? isOwner() : !t.perms || t.perms.some(can))) : []);
+export const myTabs = () => (isStaff() ? TABS.filter(t => !t.perms || t.perms.some(can)) : []);
 export const myGroups = () => GROUPS.map(g => ({ ...g, tabs: myTabs().filter(t => t.group === g.id) })).filter(g => g.tabs.length);
 
 const badge = n => n > 0 && html` <span class="badge" aria-label="طلبات تنتظر موافقتك">${n}</span>`;
@@ -62,8 +70,7 @@ const table = (label, head, rows) => html`<div class="table-wrap" tabindex="0" r
 
 // ==================== الرئيسية ====================
 function homeNeeds() {
-  return [...(can('content') || can('teach') || can('grades') ? ['lectures'] : []), ...(can('teach') || can('grades') ? ['essays'] : []),
-    ...(can('grades') ? ['students'] : []), ...(isOwner() ? ['requests'] : [])];
+  return [...(can('content') ? ['lectures'] : []), ...(can('teach') || can('grades') ? ['counts'] : []), ...(isOwner() ? ['requests'] : [])];
 }
 const gradedEssays = () => data().essays.filter(e => e.status === 'graded' && essayOwner(e));
 
@@ -71,25 +78,22 @@ function homeView() {
   const { program, session } = app;
   const tasks = [
     isOwner() && [data().requests.length, 'طلبات إضافة أشخاص تنتظر موافقتك', 'people'],
-    can('grades') && [gradedEssays().length, 'درجات تنتظر اعتمادك', 'essays'],
-    can('teach') && [data().essays.filter(e => e.status === 'pending').length, 'إجابات تنتظر التصحيح', 'essays'],
+    can('grades') && [data().counts.graded, 'درجات تنتظر اعتمادك', 'essays'],
+    can('teach') && [data().counts.pending, 'إجابات تنتظر التصحيح', 'essays'],
     can('content') && [data().lectures.filter(l => !l.published).length, 'محاضرات تنتظر النشر', 'inperson']
   ].filter(t => t && t[0] > 0);
   const next = upcomingSessions(program, today())[0];
-  const ranked = can('grades') && rankStudents(program, answerKeys(), data().students);
   return html`
-    <section class="card"><h2>أهلاً ${session.role.name}</h2>
+    <section class="card"><div class="row-between"><h2>أهلاً ${session.role.name}</h2>${roleTitle(session.role) && pill('info', roleTitle(session.role))}</div>
       ${tasks.length === 0 && muted('لا شيء ينتظرك الآن.')}
       ${tasks.map(([n, text, tab]) => html`<div class="list-row"><span class="section-number">${n}</span><span class="grow">${text}</span>${button('tab', 'فتح', { id: tab, small: true })}</div>`)}</section>
-    ${ranked && html`<div class="grid-3">
-      ${stat(ranked.length, 'الطلاب')}
-      ${stat(`${ranked.length ? Math.round(ranked.reduce((a, s) => a + s.overallPct, 0) / ranked.length) : 0}%`, 'متوسط الإنجاز')}
-      ${stat(Object.keys(program.lectures).length, 'المحاضرات المنشورة')}</div>`}
+    ${can('grades') && html`<div class="grid-3">
+      ${stat(data().counts.total, 'الطلاب')}${stat(data().counts.today, 'دخلوا اليوم')}${stat(Object.keys(program.lectures).length, 'المحاضرات المنشورة')}</div>`}
     <div class="grid-2">
       <section class="card"><h2>الموعد القادم</h2>
         ${next ? html`<p><strong>${next.title}</strong><br><small class="muted">${next.kind === 'online' ? 'أونلاين' : 'حضوري'}، ${formatDate(next.date, next.time)}</small></p>` : muted('لا توجد مواعيد قادمة.')}
         ${next && can('remind') && html`<div class="actions">${button('tab', 'إرسال تذكير', { id: 'remind', small: true })}</div>`}</section>
-      ${can('admin') && html`<section class="card"><h2>حالة المنصة</h2>
+      ${can('settings') && html`<section class="card"><h2>حالة المنصة</h2>
         <div class="list-row"><span class="grow">التسجيل</span>${app.site.registrationOpen ? pill('open', 'مفتوح') : pill('locked', 'مغلق')}</div>
         <div class="list-row"><span class="grow">صفحة الطلاب</span>${program.portalOpen ? pill('open', 'ظاهرة') : pill('locked', 'مخفية')}</div>
         <div class="actions">${button('tab', 'تغيير', { id: 'settings', small: true, kind: 'outline' })}</div></section>`}
@@ -111,6 +115,45 @@ function gradesView() {
         ${table('درجات الطلاب', ['المركز', 'الطالب', ...program.sections.map((_, i) => `القسم ${i + 1}`), 'العامة'], ranked.map(s => html`
           <tr><td>${s.rank}</td><td><strong>${s.name}</strong></td>${s.breakdown.map(b => html`<td title="حضوري ${b.inPersonPct}% / أونلاين ${b.onlinePct}%">${b.sectionTotalPct}%</td>`)}<td><strong class="accent">${s.overallPct}%</strong></td></tr>`))}`}
     </section>`;
+}
+
+// ==================== المسابقات ====================
+const MEDALS = ['🥇', '🥈', '🥉'];
+const contestScope = c => [c.track ? `المسار ${TRACKS[c.track]}` : 'كل المسارات', c.sectionId ? app.program.sections.find(s => s.id === c.sectionId)?.title || 'قسم مخفي' : 'كل الأقسام',
+  c.from && `من ${formatDate(c.from)}`, c.to && `إلى ${formatDate(c.to)}`].filter(Boolean).join('، ');
+export const contestRanking = c => rankContest(app.program, answerKeys(), data().students, data().activity, c);
+
+function contestsView() {
+  if (ui.contest) return contestForm(ui.contest);
+  const list = app.program.contests || [];
+  return html`<section class="card"><div class="row-between"><h2>المسابقات</h2><div class="actions">${button('refresh', 'تحديث', { small: true, kind: 'outline' })}${button('new-contest', 'مسابقة جديدة')}</div></div>
+      ${muted('أنت تحدد أولويات الترتيب، والمنصة ترتب الطلاب بها. ولا يُعلن فائز قبل أن تضغط «إعلان الفائزين».')}
+      ${list.length === 0 && muted('لا توجد مسابقات بعد.')}</section>
+    ${list.map(contestCard)}`;
+}
+function contestCard(c) {
+  const ranked = contestRanking(c);
+  return html`<section class="card" id="contest_${c.id}"><div class="row-between"><h2>${c.title}</h2>${c.winners ? pill('open', 'أُعلن الفائزون') : c.visible ? pill('info', 'ظاهرة للطلاب') : pill('locked', 'مخفية')}</div>
+    <p class="muted">${contestScope(c)}</p>
+    <p>الأولويات: ${c.order.map((key, i) => html`${i > 0 && ' ثم '}<strong>${CRITERIA[key].label}</strong>`)}</p>
+    ${c.winners && html`<div class="notice"><strong>الفائزون المعلنون:</strong> ${c.winners.map(w => `${MEDALS[w.rank - 1] || `${w.rank}.`} ${w.name}`).join('، ')}</div>`}
+    ${ranked.length === 0 ? muted('لا يوجد متنافسون بعد. يظهر الطالب هنا عندما يكون له رصيد في الأولوية الأولى.') : table(`ترتيب ${c.title}`, ['المركز', 'الطالب', ...c.order.map(key => CRITERIA[key].label)], ranked.slice(0, Math.max(10, c.count)).map(s => html`
+      <tr class="${s.rank <= c.count ? 'winner' : ''}"><td>${MEDALS[s.rank - 1] || s.rank}</td><td><strong>${s.name}</strong></td>${c.order.map(key => html`<td>${CRITERIA[key].show(s.values[key])}</td>`)}</tr>`))}
+    ${ranked.length > Math.max(10, c.count) && muted(`عدد المتنافسين ${ranked.length}، ويظهر أول ${Math.max(10, c.count)}.`)}
+    <div class="actions">${button('announce-winners', c.winners ? 'تحديث الفائزين المعلنين' : 'إعلان الفائزين', { id: c.id, disabled: ranked.length === 0 })}
+      ${c.winners && button('cancel-winners', 'إلغاء الإعلان', { id: c.id, kind: 'outline', small: true })}${button('edit-contest', 'تعديل', { id: c.id, kind: 'outline', small: true })}${button('delete-contest', 'حذف', { id: c.id, kind: 'danger', small: true })}</div></section>`;
+}
+function contestForm(c) {
+  return html`<section class="card" id="contestForm"><h2>${c.id ? 'تعديل المسابقة' : 'مسابقة جديدة'}</h2>
+    ${input('contest.title', 'اسم المسابقة (مطلوب)', { max: 100 })}${area('contest.note', 'وصف أو جائزة يراها الطلاب (اختياري)', { rows: 2, max: 400 })}
+    <div class="grid-2">${select('contest.track', 'من يتنافس؟', [['', 'كل المسارات'], ['inPerson', 'المسار الحضوري'], ['online', 'المسار الأونلاين']])}
+      ${select('contest.sectionId', 'الدرجات من', [['', 'كل الأقسام'], ...app.program.sections.map(s => [s.id, s.title])])}
+      ${input('contest.from', 'الدخول والوقت من تاريخ (اختياري)', { type: 'date' })}${input('contest.to', 'إلى تاريخ (اختياري)', { type: 'date' })}
+      ${select('contest.count', 'عدد الفائزين', [1, 2, 3, 5, 10].map(n => [String(n), n]))}</div>
+    <h3>الأولويات</h3>${muted('المركز بالأولوية الأولى. ومن تساووا فيها فبالثانية، وهكذا.')}
+    ${c.order.map((key, i) => html`<div class="list-row"><span class="section-number">${i + 1}</span><span class="grow">${CRITERIA[key].label}</span>${i > 0 && button('criterion-up', 'رفع للأعلى', { id: key, small: true, kind: 'outline' })}</div>`)}
+    ${check('contest.visible', 'إظهار المسابقة في صفحة الطلاب')}
+    <div class="actions">${button('save-contest', 'حفظ المسابقة')}${button('cancel-contest', 'إلغاء', { kind: 'outline' })}</div></section>`;
 }
 
 // ==================== المساران: الحضوري والأونلاين ====================
@@ -337,33 +380,44 @@ function sendLinks() {
 // أجزاء تُحدَّث أثناء الكتابة دون إعادة عرض الصفحة، فلا يضيع مكان المؤشر: بداية المسار ثم العنصر ثم محتواه
 export const LIVE = [
   ['remind.text', 'sendLinks', sendLinks],
-  ['accountSearch', 'accountList', accountList],
+  ['list.', 'accountList', accountList],
   ['front.', 'frontPreview', frontPreview]
 ];
 
 // ==================== المالك ====================
-// المالك يمنح الصلاحيات ويزيلها. صاحب الصلاحيات الكاملة يرسل طلباً لا أثر له حتى يوافق المالك
-const permPills = perms => PERMS.filter(([id]) => perms.includes(id)).map(([, label]) => html`${pill('open', label)} `);
-const REQUEST_STATES = { pending: ['pending', 'ينتظر موافقة المالك'], approved: ['open', 'وافق المالك'], rejected: ['locked', 'لم يوافق المالك'] };
+// المالك (وصفته في الواجهة «الرئيس») يمنح الصلاحيات ويزيلها. من له صلاحية «إضافة أشخاص» يرسل طلباً لا أثر له حتى يوافق
+const permList = perms => (perms.includes('admin') ? ALL : perms);
+const permPills = perms => (ALL.every(id => permList(perms).includes(id)) ? pill('open', 'كل الصلاحيات') : PERMS.filter(([id]) => perms.includes(id)).map(([, label]) => html`${pill('open', label)} `));
+export const roleTitle = r => (r.owner ? 'الرئيس' : r.title || '');
+const REQUEST_STATES = { pending: ['pending', 'ينتظر موافقة الرئيس'], approved: ['open', 'وافق الرئيس'], rejected: ['locked', 'لم يوافق الرئيس'] };
+export const blankPerson = () => ({ email: '', name: '', preset: 'مدير البرنامج', title: '', editing: false, perms: presetPerms('مدير البرنامج') });
+export const presetPerms = title => Object.fromEntries((TITLES[title] || []).map(id => [id, true]));
+export const personFrom = r => ({ email: r.id, name: r.name, preset: r.title in TITLES ? r.title : '', title: r.title || '', editing: true, perms: Object.fromEntries(permList(r.perms).map(id => [id, true])) });
 
 function peopleView() {
   const { person } = ui;
   return html`
     <div id="requestList">${requestList()}</div>
-    ${person && html`<section class="card" id="personForm"><h2>${person.editing ? 'تعديل الصلاحيات' : 'إضافة شخص'}</h2>
-      ${!isOwner() && muted('يصل طلبك إلى المالك، ولا تعمل الصلاحيات قبل موافقته. الإبقاء على الشخص أو إزالته للمالك وحده.')}
-      ${person.editing ? html`<p><strong>${person.name}</strong><br><bdi class="muted">${person.email}</bdi></p>` : html`<div class="grid-2">${input('person.name', 'الاسم', { max: 100 })}${input('person.email', 'إيميل حسابه في Google (صلاحياته تعمل عند الدخول به)', { type: 'email', max: 200 })}</div>`}
-      <h3>ما الذي يستطيع فعله؟</h3>
-      ${PERMS.filter(([id]) => id === 'admin' || !person.perms.admin).map(([id, label, hint]) => check(`person.perms.${id}`, label, hint, id === 'admin'))}
-      <div class="actions">${button('save-person', isOwner() ? 'حفظ' : 'إرسال إلى المالك للموافقة')}${button('cancel-person', 'إلغاء', { kind: 'outline' })}</div>
-    </section>`}
-    ${!isOwner() && !person && html`<section class="card"><div class="row-between"><h2>إضافة شخص</h2>${button('new-person', 'إضافة شخص')}</div>
-      ${muted('يصل طلبك إلى المالك، ولا تعمل الصلاحيات قبل موافقته.')}</section>`}
-    ${isOwner() && html`<section class="card"><div class="row-between"><h2>المصرح لهم</h2>${!person && button('new-person', 'إضافة شخص')}</div>
-      ${data().roles.map(r => html`<div class="list-row"><div class="grow"><strong>${r.name}</strong><br><bdi class="muted">${r.id}</bdi><br>
-        ${r.owner ? pill('info', 'المالك: كل الصلاحيات') : permPills(r.perms)}${r.by && html`<br><small class="muted">أضافه ${personName(r.by)} بموافقتك</small>`}</div>
+    ${person ? personForm(person) : !isOwner() && html`<section class="card"><div class="row-between"><h2>إضافة شخص</h2>${button('new-person', 'إضافة شخص')}</div>
+      ${muted('يصل طلبك إلى الرئيس، ولا تعمل الصلاحيات قبل موافقته.')}</section>`}
+    ${isOwner() && html`<section class="card"><div class="row-between"><h2>فريق البرنامج</h2>${!person && button('new-person', 'إضافة شخص')}</div>
+      ${[...data().roles].sort((a, b) => Boolean(b.owner) - Boolean(a.owner)).map(r => html`<div class="list-row"><div class="grow"><strong>${r.name}</strong>${roleTitle(r) && html` ${pill('info', roleTitle(r))}`}<br><bdi class="muted">${r.id}</bdi><br>
+        ${r.owner ? pill('open', 'كل الصلاحيات') : permPills(r.perms)}${r.by && html`<br><small class="muted">أضافه ${personName(r.by)} بموافقتك</small>`}</div>
         ${!r.owner && html`<div class="actions">${button('edit-person', 'تعديل', { id: r.id, small: true, kind: 'outline' })}${button('delete-person', 'إزالة', { id: r.id, small: true, kind: 'danger' })}</div>`}</div>`)}
     </section>`}`;
+}
+function personForm(person) {
+  return html`<section class="card" id="personForm"><h2>${person.editing ? 'تعديل الصلاحيات' : 'إضافة شخص'}</h2>
+    ${!isOwner() && muted('يصل طلبك إلى الرئيس، ولا تعمل الصلاحيات قبل موافقته. الإبقاء على الشخص أو إزالته للرئيس وحده.')}
+    <div class="grid-2">${input('person.name', 'الاسم', { max: 100 })}
+      ${person.editing ? html`<div class="field"><label>الإيميل</label><p><bdi class="muted">${person.email}</bdi></p></div>` : input('person.email', 'إيميل حسابه في Google', { type: 'email', max: 200 })}
+      ${select('person.preset', 'الصفة', [...Object.keys(TITLES).map(t => [t, t]), ['', 'صفة أخرى']])}
+      ${!person.preset && input('person.title', 'اكتب الصفة', { max: 60 })}</div>
+    <div class="row-between mt"><h3>ما الذي يستطيع فعله؟</h3><div class="actions">${button('all-perms', 'تحديد الكل', { id: 'all', small: true, kind: 'outline' })}${button('all-perms', 'إلغاء الكل', { small: true, kind: 'outline' })}</div></div>
+    <div class="grid-2 perms">${PERMS.map(([id, label, hint]) => check(`person.perms.${id}`, label, hint))}</div>
+    <p class="notice"><strong>للرئيس وحده، ولا تُمنح لأحد:</strong> ${OWNER_ONLY.join('، ')}.</p>
+    <div class="actions">${button('save-person', isOwner() ? 'حفظ' : 'إرسال إلى الرئيس للموافقة')}${button('cancel-person', 'إلغاء', { kind: 'outline' })}</div>
+  </section>`;
 }
 const personName = email => data().roles?.find(r => r.id === email)?.name || email;
 
@@ -371,15 +425,15 @@ export function requestList() {
   const list = data().requests;
   if (!isOwner()) {
     return list.length > 0 && html`<section class="card"><div class="row-between"><h2>طلباتي</h2>${button('refresh', 'تحديث', { small: true, kind: 'outline' })}</div>
-      ${list.map(r => html`<div class="list-row"><div class="grow"><strong>${r.name}</strong><br><bdi class="muted">${r.email}</bdi><br>${permPills(r.perms)}</div>${pill(...REQUEST_STATES[r.status])}</div>`)}</section>`;
+      ${list.map(r => html`<div class="list-row"><div class="grow"><strong>${r.name}</strong>${r.title && html` ${pill('info', r.title)}`}<br><bdi class="muted">${r.email}</bdi><br>${permPills(r.perms)}</div>${pill(...REQUEST_STATES[r.status])}</div>`)}</section>`;
   }
   return list.length > 0 && html`<section class="notice-card"><h2>طلبات تنتظر موافقتك (${list.length})</h2>
     ${list.map(r => {
       const now = data().roles?.find(x => x.id === r.email);
-      return html`<div class="q-block"><strong>${r.name}</strong><br><bdi class="muted">${r.email}</bdi>
+      return html`<div class="q-block"><strong>${r.name}</strong>${r.title && html` ${pill('info', r.title)}`}<br><bdi class="muted">${r.email}</bdi>
         <p>يطلب إضافته: <strong>${personName(r.by)}</strong> <bdi class="muted">${r.by}</bdi></p>
         <p>الصلاحيات المطلوبة: ${permPills(r.perms)}</p>
-        ${now && html`<p class="notice notice-warn">هذا الشخص مضاف من قبل، وصلاحياته الآن: ${now.owner ? 'المالك' : permPills(now.perms)}. الموافقة تستبدلها.</p>`}
+        ${now && html`<p class="notice notice-warn">هذا الشخص مضاف من قبل، وصلاحياته الآن: ${now.owner ? 'الرئيس' : permPills(now.perms)}. الموافقة تستبدلها.</p>`}
         <div class="actions">${button('approve-request', 'موافقة', { id: r.id })}${button('reject-request', 'رفض', { id: r.id, kind: 'danger' })}</div></div>`;
     })}</section>`;
 }
@@ -388,33 +442,44 @@ export const requestAlert = () => isOwner() && data().requests?.length > 0 && ui
   <section class="notice-card row-between"><div><strong>لديك ${data().requests.length === 1 ? 'طلب إضافة شخص' : `${data().requests.length} طلبات إضافة أشخاص`}</strong>
     <p>${data().requests.map(r => r.name).slice(0, 3).join('، ')}: لا تعمل الصلاحيات قبل موافقتك.</p></div>${button('review-requests', 'مراجعة', { small: true })}</section>`;
 
+// ==================== الطلاب ====================
+// الأسماء والمسارات والدخول لمن له صلاحية «الطلاب والدرجات». الإيميلات وإيقاف الحسابات وحذفها للمالك وحده
 const LIST_LIMIT = 100;
+const SORTS = [['name', 'الاسم'], ['last', 'آخر دخول'], ['minutes', 'الأكثر وقتاً'], ['score', 'الأعلى إنجازاً']];
 function accountsView() {
-  return html`<section class="card"><div class="row-between"><h2>حسابات الطلاب (${data().students.length})</h2><div class="actions">
-      ${button('refresh', 'تحديث', { small: true, kind: 'outline' })}${button('export-csv', 'تصدير إلى Excel', { small: true, kind: 'outline' })}</div></div>
-    ${muted('هذه الصفحة لك وحدك. لا يستطيع بقية المصرح لهم قراءة الإيميلات.')}
-    ${data().students.length > 0 && input('accountSearch', 'ابحث بالاسم أو الإيميل', { type: 'search' })}
+  const { students, activity } = data();
+  const now = Date.now(), ago = s => dayNumber(now) - dayNumber(activity.get(s.id)?.last || 0);
+  return html`<div class="grid-3">${stat(students.length, 'الطلاب')}${stat(students.filter(s => ago(s) === 0).length, 'دخلوا اليوم')}${stat(students.filter(s => ago(s) >= 7).length, 'غائبون منذ أسبوع')}</div>
+    <section class="card"><div class="row-between"><h2>الطلاب</h2><div class="actions">
+      ${button('refresh', 'تحديث', { small: true, kind: 'outline' })}${isOwner() && button('export-csv', 'تصدير إلى Excel', { small: true, kind: 'outline' })}</div></div>
+    ${students.length > 0 && html`<div class="grid-3 filters">${input('list.search', isOwner() ? 'ابحث بالاسم أو الإيميل' : 'ابحث بالاسم', { type: 'search' })}
+      ${select('list.track', 'المسار', [['', 'كل المسارات'], ...Object.entries(TRACKS)])}${select('list.sort', 'الترتيب', SORTS)}</div>`}
     <div id="accountList">${accountList()}</div>
+    ${muted('الوقت هو مدة استخدام المنصة نفسها. لا يشمل مشاهدة الدرس في Zoom أو YouTube لأنها خارج المنصة.')}
+    ${isOwner() && muted('الإيميلات لك وحدك، ولا يراها بقية الفريق.')}
   </section>`;
 }
 function accountList() {
-  const { students, accounts } = data();
+  const { students, accounts, activity } = data();
   if (students.length === 0) return muted('لم يسجل أي طالب بعد.');
-  const byId = new Map(accounts.map(a => [a.id, a]));
-  const query = searchKey(ui.accountSearch);
-  const found = students.filter(s => !query || searchKey(s.name).includes(query) || byId.get(s.id)?.email.includes(query))
-    .sort((a, b) => a.name.localeCompare(b.name, 'ar'));
-  const keys = answerKeys();
+  const byId = new Map((accounts || []).map(a => [a.id, a]));
+  const query = searchKey(ui.list.search), keys = answerKeys(), { sort, track } = ui.list;
+  const found = students.filter(s => (!track || trackOf(s) === track) && (!query || searchKey(s.name).includes(query) || byId.get(s.id)?.email.includes(query)))
+    .map(s => ({ s, seen: activity.get(s.id), sum: activitySummary(activity.get(s.id)), score: studentMetrics(app.program, keys, s).overallPct }))
+    .sort((a, b) => (sort === 'last' ? (b.seen?.last || 0) - (a.seen?.last || 0) : sort === 'minutes' ? b.sum.minutes - a.sum.minutes : sort === 'score' ? b.score - a.score : 0)
+      || a.s.name.localeCompare(b.s.name, 'ar'));
   return html`${found.length === 0 && muted('لا توجد نتائج.')}
-    ${found.slice(0, LIST_LIMIT).map(s => {
-      const account = byId.get(s.id), { overallPct } = studentMetrics(app.program, keys, s);
-      const lectures = Object.values(app.program.lectures).filter(l => s.answers[l.id]);
-      return html`<details class="q-block" id="acc_${s.id}"><summary><span class="grow">${s.name}<br><bdi class="muted">${account?.email}</bdi></span>${s.active ? html`<span class="accent">${overallPct}%</span>` : pill('pending', 'موقوف')}</summary>
-        <ul><li>تاريخ التسجيل: ${account?.joined ? formatDate(account.joined.toDate().toLocaleDateString('en-CA')) : 'غير معروف'}</li>
-          <li>التذكير بالإيميل: ${account?.reminders ? 'موافق' : 'غير موافق'}</li>
+    ${found.slice(0, LIST_LIMIT).map(({ s, seen, sum, score }) => {
+      const account = byId.get(s.id), lectures = Object.values(app.program.lectures).filter(l => s.answers[l.id]);
+      return html`<details class="q-block" id="acc_${s.id}"><summary><span class="grow">${s.name}<br><small class="muted">${TRACKS[trackOf(s)]}، ${seen ? `آخر دخول ${formatLast(seen.last, Date.now())}` : 'لم يدخل بعد'}</small></span>${s.active ? html`<span class="accent">${score}%</span>` : pill('pending', 'موقوف')}</summary>
+        <div class="grid-3 mt">${stat(sum.visits, 'مرات الدخول')}${stat(sum.days, 'أيام الدخول')}${stat(formatMinutes(sum.minutes), 'الوقت')}</div>
+        ${sum.days > 0 && table('سجل الدخول', ['اليوم', 'أول دخول', 'المرات', 'الوقت'], Object.entries(seen.days).sort(([a], [b]) => b - a).map(([day, v]) => html`
+          <tr><td>${formatDate(dayDate(day))}</td><td>${formatTime(v.first.toMillis())}</td><td>${v.n}</td><td>${formatMinutes(v.m)}</td></tr>`))}
+        <ul>${account && html`<li>الإيميل: <bdi>${account.email}</bdi></li><li>تاريخ التسجيل: ${account.joined ? formatDate(account.joined.toDate().toLocaleDateString('en-CA')) : 'غير معروف'}</li>
+          <li>التذكير بالإيميل: ${account.reminders ? 'موافق' : 'غير موافق'}</li>`}
           <li>الدروس الأونلاين المكتملة: ${Object.values(s.lessons).filter(Boolean).length}</li>
           <li>المحاضرات التي أجاب عنها: ${lectures.length ? lectures.map(l => l.title).join('، ') : 'لا شيء بعد'}</li></ul>
-        <div class="actions">${button('rename-student', 'تعديل الاسم', { id: s.id, small: true, kind: 'outline' })}${button('toggle-student', s.active ? 'إيقاف الحساب' : 'تفعيل الحساب', { id: s.id, small: true, kind: 'outline' })}${button('delete-student', 'حذف', { id: s.id, small: true, kind: 'danger' })}</div></details>`;
+        ${isOwner() && html`<div class="actions">${button('rename-student', 'تعديل الاسم', { id: s.id, small: true, kind: 'outline' })}${button('toggle-student', s.active ? 'إيقاف الحساب' : 'تفعيل الحساب', { id: s.id, small: true, kind: 'outline' })}${button('delete-student', 'حذف', { id: s.id, small: true, kind: 'danger' })}</div>`}</details>`;
     })}
     ${found.length > LIST_LIMIT && muted(`يظهر أول ${LIST_LIMIT} من ${found.length}. استخدم البحث للوصول إلى البقية.`)}`;
 }

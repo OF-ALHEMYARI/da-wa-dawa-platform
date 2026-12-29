@@ -1,11 +1,11 @@
 // كل تعامل مع Firebase يمر من هنا.
 import * as fb from './vendor/firebase.js';
 import { firebaseConfig } from './firebase-config.js';
-import { buildKey, buildProgram, uid } from './core.js';
+import { buildKey, buildProgram, dayNumber, dayStart, uid } from './core.js';
 import { defaultPlan, newSection } from './defaults.js';
 
 export const configured = Boolean(firebaseConfig);
-export const ALL_PERMS = ['teach', 'content', 'grades', 'media', 'remind'];
+export const ALL_PERMS = ['teach', 'content', 'grades', 'contests', 'media', 'remind', 'front', 'settings', 'people'];
 let auth, db;
 
 export function init() {
@@ -93,7 +93,7 @@ async function claimOwnership(user, email, registered) {
   }
   const [site, plan] = await Promise.all([get('public/site'), get('config/plan')]);
   await commit(b => {
-    b.set(`roles/${email}`, { name: user.displayName || 'المالك', perms: ALL_PERMS, owner: true });
+    b.set(`roles/${email}`, { name: user.displayName || 'الرئيس', perms: ALL_PERMS, owner: true });
     if (!site) b.set('public/site', { registrationOpen: true, ads: [], outline: outline(defaultPlan) });
     if (!plan) {
       b.set('config/plan', defaultPlan);
@@ -105,16 +105,26 @@ async function claimOwnership(user, email, registered) {
 const outline = plan => plan.sections.filter(s => s.state !== 'hidden').map(s => s.title);
 
 // ==================== الطالب ====================
-export async function register(user, name, reminders) {
-  const student = { name, active: true, answers: {}, essays: {}, lessons: {}, grades: {} };
+export async function register(user, { name, reminders, track }) {
+  const student = { name, track, active: true, answers: {}, essays: {}, lessons: {}, grades: {} };
   await commit(b => {
     b.set(`students/${user.uid}`, student);
     b.set(`accounts/${user.uid}`, { email: user.email, reminders, joined: fb.serverTimestamp() });
   });
 }
 export const setReminders = (userId, reminders) => fb.updateDoc(ref(`accounts/${userId}`), { reminders });
+export const setTrack = (id, track) => fb.updateDoc(ref(`students/${id}`), { track });
 export const setLesson = (student, lessonId, done) => fb.updateDoc(ref(`students/${student.id}`),
   { [`lessons.${lessonId}`]: done });
+
+// دخول الطالب ووقته (assets/activity.js)
+const readActivity = a => a && { ...a, last: a.last.toMillis() };
+export const loadActivity = async id => readActivity(await get(`activity/${id}`));
+export function saveActivity(id, { key, next, isFirst, isNewDay }) {
+  const last = fb.serverTimestamp(), day = { ...next, first: last };
+  if (isFirst) return fb.setDoc(ref(`activity/${id}`), { last, days: { [key]: day } });
+  return fb.updateDoc(ref(`activity/${id}`), isNewDay ? { last, [`days.${key}`]: day } : { last, [`days.${key}.n`]: next.n, [`days.${key}.m`]: next.m });
+}
 
 // answers: رقم الخيار للاختيارات، ونص للإجابة النصية
 export async function submitLecture(student, lecture, answers) {
@@ -124,6 +134,7 @@ export async function submitLecture(student, lecture, answers) {
     b.update(`students/${student.id}`, {
       last: lecture.id,
       [`answers.${lecture.id}`]: mcq,
+      [`times.${lecture.id}`]: fb.serverTimestamp(),
       ...Object.fromEntries(Object.entries(essays).map(([q, id]) => [`essays.${q}`, id]))
     });
     for (const [questionId, id] of Object.entries(essays)) {
@@ -153,8 +164,18 @@ export const loaders = {
   essays: () => list('essays'),
   accounts: () => list('accounts'),
   roles: () => list('roles'),
+  activity: async () => new Map((await list('activity')).map(a => [a.id, readActivity(a)])),
   ads: async () => (await list('ads')).sort((a, b) => a.order - b.order)
 };
+
+// أعداد الصفحة الرئيسية تُطلب من الخادم مباشرة، فلا تُقرأ بيانات كل الطلاب لعرض رقم
+const count = async (name, ...filter) => (await fb.getCount(fb.query(fb.collection(db, name), ...filter))).data().count;
+export async function loadCounts({ students, essays }) {
+  const [total, today, graded, pending] = await Promise.all([
+    students && count('students'), students && count('activity', fb.where('last', '>=', new Date(dayStart(dayNumber(Date.now()))))),
+    essays && count('essays', fb.where('status', '==', 'graded')), essays && count('essays', fb.where('status', '==', 'pending'))]);
+  return { total, today, graded, pending };
+}
 
 const stop = message => { throw Object.assign(new Error(message), { userMessage: message }); };
 // أي تغيير في المحتوى يبدأ من أحدث نسخة في الخادم، ثم يعيد نشر ما يراه الطلاب في العملية نفسها
@@ -219,6 +240,7 @@ export const approveEssay = (essay, student) => commit(b => {
   b.update(`students/${student.id}`, { [`grades.${essay.questionId}`]: essay.score });
 });
 
+export const saveContests = contests => fb.updateDoc(ref('config/program'), { contests });
 export const setNotice = text => fb.updateDoc(ref('config/program'), { notice: text ? { text, at: Date.now() } : null });
 
 // الإعلانات: النص في public/site ليقرأه الزائر مرة واحدة، والصورة في ads
@@ -256,16 +278,16 @@ export async function downloadFile(file) {
 }
 
 // ==================== المالك ====================
-export const saveRole = (email, name, perms, by) => fb.setDoc(ref(`roles/${email}`), { name, perms, ...(by && { by }) });
-// طلبات إضافة الأشخاص: صاحب الصلاحيات الكاملة يرسل، والمالك وحده يوافق أو يرفض
+export const saveRole = ({ email, name, title, perms, by }) => fb.setDoc(ref(`roles/${email}`), { name, title: title || '', perms, ...(by && { by }) });
+// طلبات إضافة الأشخاص: من له صلاحية people يرسل، والمالك وحده يوافق أو يرفض
 export async function loadRequests(by) {
   const snap = await fb.getDocs(fb.query(fb.collection(db, 'requests'), by ? fb.where('by', '==', by) : fb.where('status', '==', 'pending')));
   return snap.docs.map(d => ({ ...d.data(), id: d.id })).sort((a, b) => b.at.toMillis() - a.at.toMillis());
 }
-export const sendRequest = (email, name, perms, by) =>
-  fb.setDoc(ref(`requests/${uid('req')}`), { email, name, perms, by, status: 'pending', at: fb.serverTimestamp() });
-export const approveRequest = ({ id, email, name, perms, by }) => commit(b => {
-  b.set(`roles/${email}`, { name, perms, by });
+export const sendRequest = person =>
+  fb.setDoc(ref(`requests/${uid('req')}`), { ...person, status: 'pending', at: fb.serverTimestamp() });
+export const approveRequest = ({ id, email, name, title, perms, by }) => commit(b => {
+  b.set(`roles/${email}`, { name, title: title || '', perms, by });
   b.update(`requests/${id}`, { status: 'approved' });
 });
 export const rejectRequest = id => fb.updateDoc(ref(`requests/${id}`), { status: 'rejected' });
@@ -276,6 +298,7 @@ export const setActive = (id, active) => fb.updateDoc(ref(`students/${id}`), { a
 export const deleteStudent = student => commit(b => {
   b.delete(`students/${student.id}`);
   b.delete(`accounts/${student.id}`);
+  b.delete(`activity/${student.id}`);
   Object.values(student.essays).forEach(id => b.delete(`essays/${id}`));
 });
 export const setSettings = ({ registrationOpen, portalOpen, whatsappUrl }) => commit(b => {
@@ -283,7 +306,7 @@ export const setSettings = ({ registrationOpen, portalOpen, whatsappUrl }) => co
   b.update('config/program', { portalOpen, whatsappUrl });
 });
 export async function exportAll() {
-  const names = ['students', 'accounts', 'essays', 'lectures', 'keys', 'roles', 'requests', 'ads'];
+  const names = ['students', 'accounts', 'activity', 'essays', 'lectures', 'keys', 'roles', 'requests', 'ads'];
   const [site, plan, program, ...lists] = await Promise.all([
     get('public/site'), get('config/plan'), get('config/program'), ...names.map(list)]);
   return { exportedAt: new Date().toISOString(), site, plan, program, ...Object.fromEntries(names.map((n, i) => [n, lists[i]])) };

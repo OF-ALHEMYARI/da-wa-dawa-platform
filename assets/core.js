@@ -84,6 +84,50 @@ export const sectionLectures = (program, sectionId) => Object.values(program.lec
   .filter(l => l.sectionId === sectionId)
   .sort((a, b) => (a.date || '9').localeCompare(b.date || '9') || a.title.localeCompare(b.title, 'ar'));
 
+// ---------- مسار الطالب ----------
+export const TRACKS = { both: 'حضوري وأونلاين', inPerson: 'حضوري', online: 'أونلاين' };
+// من سجل قبل إضافة الاختيار يُعد في المسارين
+export const trackOf = student => (student.track in TRACKS ? student.track : 'both');
+export const follows = (student, kind) => trackOf(student) === 'both' || trackOf(student) === kind;
+
+// خطوات مسار الطالب بترتيبها: قسماً بعد قسم، ثم بالموعد. n رقم الدرس أو المحاضرة في مسارها
+export function trackSteps(program, student) {
+  const count = { online: 0, inPerson: 0 };
+  return program.sections.flatMap(sec => {
+    const lessons = follows(student, 'online') ? sec.lessons.map(l => ({ kind: 'online', id: l.id, title: l.title, date: l.date, time: l.time,
+      target: `lesson_${l.id}`, done: Boolean(student.lessons[l.id]), todo: true })) : [];
+    const lectures = follows(student, 'inPerson') ? sectionLectures(program, sec.id).map(l => ({ kind: 'inPerson', id: l.id, title: l.title, date: l.date, time: l.time,
+      target: `lec_${l.id}`, done: Boolean(student.answers[l.id]), todo: l.questions.length > 0 })) : [];
+    return [...lessons, ...lectures].sort((a, b) => (a.date || '9').localeCompare(b.date || '9'))
+      .map(s => ({ ...s, n: ++count[s.kind], section: sec.title, sectionId: sec.id, open: sec.state === 'open' }));
+  });
+}
+// أين وصل المسار اليوم: آخر موعد حلّ، وإن لم يبدأ بعد فأول موعد قادم
+export function trackPosition(steps, kind, today) {
+  const dated = steps.filter(s => s.kind === kind && s.date).sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
+  const now = dated.findLast(s => s.date <= today);
+  return now ? { step: now, started: true } : dated[0] ? { step: dated[0], started: false } : null;
+}
+
+// ---------- دخول الطلاب ووقتهم ----------
+// اليوم رقم بتوقيت +3 (تركيا واليمن والسعودية)، كما في القواعد
+export const dayNumber = ms => Math.floor((ms + 108e5) / 864e5);
+export const dayStart = day => day * 864e5 - 108e5;
+export const dayDate = day => new Date(day * 864e5).toISOString().slice(0, 10);
+const dateDay = date => Date.parse(`${date}T00:00:00Z`) / 864e5;
+// activity: { last, days: { رقم اليوم: { n مرات الدخول، m الدقائق، first أول دخول } } }. المدة من تاريخ إلى تاريخ، وكلاهما اختياري
+export function activitySummary(activity, from = '', to = '') {
+  const days = Object.entries(activity?.days || {}).filter(([d]) => (!from || d >= dateDay(from)) && (!to || d <= dateDay(to)));
+  const sum = key => days.reduce((a, [, v]) => a + v[key], 0);
+  return { days: days.length, visits: sum('n'), minutes: sum('m') };
+}
+export const formatMinutes = m => (m >= 60 ? `${Math.floor(m / 60)} س ${m % 60} د` : `${m} د`);
+export const formatTime = ms => new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Etc/GMT-3' }).format(ms);
+export function formatLast(ms, now) {
+  const day = dayNumber(ms), today = dayNumber(now);
+  return `${day === today ? 'اليوم' : day === today - 1 ? 'أمس' : formatDate(dayDate(day))} ${formatTime(ms)}`;
+}
+
 // ---------- محرك النسب ----------
 // درجة الاختيارات من مفتاح الإجابة، ودرجة النصي من grades بعد اعتماد الإدارة
 export function questionScore(student, keys, lecture, q) {
@@ -100,7 +144,9 @@ export function studentMetrics(program, keys, student) {
     const lectures = sectionLectures(program, sec.id).filter(l => l.questions.length);
     const inPerson = mean(lectures.map(l => mean(l.questions.map(q => questionScore(student, keys, l, q) ?? 0))));
     const online = mean(sec.lessons.map(l => (student.lessons[l.id] ? 100 : 0)));
-    const sectionTotal = (inPerson * sec.inPersonWeight + online * sec.onlineWeight) / 100;
+    // من التحق بمسار واحد تُحسب نسبته منه وحده
+    const sectionTotal = !follows(student, 'online') ? inPerson : !follows(student, 'inPerson') ? online
+      : (inPerson * sec.inPersonWeight + online * sec.onlineWeight) / 100;
     total += sectionTotal * sec.programWeight;
     weights += sec.programWeight;
     return { sectionId: sec.id, inPersonPct: round1(inPerson), onlinePct: round1(online), sectionTotalPct: round1(sectionTotal) };
@@ -114,6 +160,34 @@ export function rankStudents(program, keys, students) {
     .map(st => ({ ...st, ...studentMetrics(program, keys, st) }))
     .sort((a, b) => b.overallPct - a.overallPct || a.name.localeCompare(b.name, 'ar'));
   list.forEach((st, i) => { st.rank = i && list[i - 1].overallPct === st.overallPct ? list[i - 1].rank : i + 1; });
+  return list;
+}
+
+// ---------- المسابقات ----------
+// المركز بالأولوية الأولى، ومن تساووا فيها فبالثانية، وهكذا
+export const CRITERIA = {
+  score: { label: 'الدرجات والإنجاز', show: v => `${v}%` },
+  days: { label: 'أيام الدخول', show: v => `${v}` },
+  minutes: { label: 'الوقت في المنصة', show: v => formatMinutes(v) },
+  early: { label: 'الأسبق في إرسال الإجابات', show: v => (v ? `${formatDate(dayDate(dayNumber(-v)))} ${formatTime(-v)}` : 'لم يرسل') }
+};
+export const newContest = () => ({ id: '', title: '', note: '', track: '', sectionId: '', from: '', to: '', count: 3, order: Object.keys(CRITERIA), visible: true, winners: null });
+
+export function rankContest(program, keys, students, activity, contest) {
+  const lectures = Object.values(program.lectures).filter(l => l.questions.length && (!contest.sectionId || l.sectionId === contest.sectionId));
+  const list = students.filter(s => s.active && (!contest.track || follows(s, contest.track))).map(s => {
+    const { overallPct, breakdown } = studentMetrics(program, keys, contest.track ? { ...s, track: contest.track } : s);
+    const { days, minutes } = activitySummary(activity.get(s.id), contest.from, contest.to);
+    const sent = lectures.map(l => s.times?.[l.id]?.toMillis()).filter(Boolean);
+    return { id: s.id, name: s.name, values: {
+      score: contest.sectionId ? breakdown.find(b => b.sectionId === contest.sectionId)?.sectionTotalPct || 0 : overallPct,
+      days, minutes, early: sent.length ? -Math.max(...sent) : 0 } };
+  }).filter(s => s.values[contest.order[0]]); // من لا رصيد له في الأولوية الأولى لا ينافس
+  // الأسبق أفضل: القيمة سالبة، و0 لمن لم يرسل فيأتي أخيراً
+  const value = (s, key) => (key === 'early' ? s.values.early || -Infinity : s.values[key]);
+  const compare = (a, b) => { for (const key of contest.order) { const x = value(a, key), y = value(b, key); if (x !== y) return y > x ? 1 : -1; } return 0; };
+  list.sort((a, b) => compare(a, b) || a.name.localeCompare(b.name, 'ar'));
+  list.forEach((s, i) => { s.rank = i && compare(list[i - 1], s) === 0 ? list[i - 1].rank : i + 1; });
   return list;
 }
 
@@ -190,10 +264,13 @@ export function toCsv(rows) {
   };
   return '\ufeff' + rows.map(r => r.map(cell).join(',')).join('\r\n');
 }
-export function gradesCsv(program, keys, students, emails = {}) {
+export function gradesCsv(program, keys, students, emails = {}, activity = new Map()) {
   return toCsv([
-    ['المركز', 'الطالب', 'الإيميل', ...program.sections.map(s => `${s.title} (%)`), 'النسبة العامة (%)'],
-    ...rankStudents(program, keys, students).map(st =>
-      [st.rank, st.name, emails[st.id] || '', ...st.breakdown.map(b => b.sectionTotalPct), st.overallPct])
+    ['المركز', 'الطالب', 'الإيميل', 'المسار', ...program.sections.map(s => `${s.title} (%)`), 'النسبة العامة (%)', 'أيام الدخول', 'مرات الدخول', 'الدقائق', 'آخر دخول'],
+    ...rankStudents(program, keys, students).map(st => {
+      const seen = activity.get(st.id), { days, visits, minutes } = activitySummary(seen);
+      return [st.rank, st.name, emails[st.id] || '', TRACKS[trackOf(st)], ...st.breakdown.map(b => b.sectionTotalPct), st.overallPct,
+        days, visits, minutes, seen ? `${dayDate(dayNumber(seen.last))} ${formatTime(seen.last)}` : ''];
+    })
   ]);
 }

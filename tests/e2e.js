@@ -55,7 +55,7 @@ async function person(uid, email, name, viewport = { width: 1200, height: 900 })
   };
   return api;
 }
-const GROUPS = { home: ['home', 'student'], content: ['inperson', 'online', 'sections'], students: ['grades', 'essays', 'accounts'], reach: ['ads', 'remind'], manage: ['front', 'people', 'settings'] };
+const GROUPS = { home: ['home', 'student'], content: ['inperson', 'online', 'sections'], students: ['accounts', 'grades', 'contests', 'essays'], reach: ['ads', 'remind'], manage: ['front', 'people', 'settings'] };
 const phone = { width: 375, height: 780 };
 
 try {
@@ -78,9 +78,9 @@ try {
   await owner.sees('لا شيء ينتظرك');
   assert.deepEqual(await owner.nav(), ['الرئيسية', 'المحتوى', 'الطلاب', 'التواصل', 'الإدارة']);
   await owner.shot('home'); await owner.tab('people');
-  for (const [name, email, perm] of [['الشيخ خالد', 'Sheikh@test.com', 'teach'], ['الإعلامي', 'media@test.com', 'media'], ['المشرف', 'admin@test.com', 'content']]) {
+  for (const [name, email, perm] of [['الشيخ خالد', 'Sheikh@test.com', 'شيخ'], ['الإعلامي', 'media@test.com', 'إعلامي'], ['المشرف', 'admin@test.com', 'مشرف المحتوى']]) {
     await owner.act('new-person'); await owner.fill('person.name', name); await owner.fill('person.email', email);
-    await owner.page.check(`[id="person.perms.${perm}"]`);
+    await owner.page.selectOption('[id="person.preset"]', perm);
     await owner.act('save-person'); await owner.toast('حُفظت الصلاحيات'); await owner.sees(email.toLowerCase());
   }
   await owner.shot('people');
@@ -90,7 +90,7 @@ try {
   await student.login();
   await student.sees('خطوة واحدة'); await student.shot('register-phone');
   await student.fill('register.name', `زيد ${XSS}`);
-  await student.act('register');
+  await student.act('register'); await student.toast('اختر مسارك'); await student.page.check('#track_both'); await student.act('register');
   await student.sees('تم تسجيلك'); assert(!(await student.text()).includes('الدعاء سلاح'));
   assert.equal(await student.page.isVisible('#nav'), false);
 
@@ -210,7 +210,8 @@ try {
   // الطالب: يجيب، ويحمّل الصفحات، ولا تصله الإجابات قبل الإرسال
   const seen = [];
   student.page.on('response', async r => { if (r.url().includes(':8080')) seen.push(await r.text().catch(() => '')); });
-  await student.page.reload(); await student.sees('خطوتك التالية'); await student.shot('student-phone');
+  await student.page.reload(); await student.sees('يبدأ المسار الأونلاين'); await student.sees('وأنت في المحاضرة 1'); await student.shot('student-phone');
+  await student.page.selectOption('#pickStep', 'lesson_on-1-3'); await student.page.waitForFunction(() => { const r = document.getElementById('lesson_on-1-3').getBoundingClientRect(); return r.top > 0 && r.bottom < innerHeight; });
   assert(!seen.join().includes('correctIndex') && !seen.join().includes('MODEL_SECRET'));
   await student.act('go-to');
   const [download] = await Promise.all([student.page.waitForEvent('download'), student.page.click('[id^="lec_"] [data-action="download"]')]);
@@ -222,12 +223,14 @@ try {
   await student.shot('student-phone-questions');
   await student.act('submit-answers'); await student.toast('وصلت إجاباتك'); await student.sees('الصحيح: صدق اللجوء');
   await student.page.click('[id="lesson_on-1-1"] [data-action="toggle-lesson"]'); await student.sees('أكملته ✓');
+  await student.page.selectOption('#myTrack', 'online'); await student.toast('مسارك الآن: أونلاين'); await student.sees('25%'); assert(!(await student.page.textContent('#view')).includes('صدق اللجوء')); await student.shot('student-phone-online');
+  await student.page.selectOption('#myTrack', 'both'); await student.toast('مسارك الآن: حضوري وأونلاين');
 
   // التصحيح بلا أسماء ثم الاعتماد
   await sheikh.tab('essays'); await sheikh.act('refresh'); await sheikh.sees('إجابتي'); assert(!(await sheikh.text()).includes('زيد'));
   await sheikh.act('grade-essay'); await sheikh.toast('بين 0 و 100');
   await sheikh.page.fill('.input-num', '80'); await sheikh.act('grade-essay'); await sheikh.toast('حُفظت الدرجة'); await sheikh.shot('essays');
-  await student.page.reload(); await student.sees('خطوتك التالية'); assert(!(await student.page.textContent('#view')).includes('درجتك: 80%'));
+  await student.page.reload(); await student.sees('أين وصل المسار؟'); assert(!(await student.page.textContent('#view')).includes('درجتك: 80%'));
   await owner.tab('essays'); await owner.act('refresh'); await owner.sees('إجابتي'); await owner.shot('approve'); await owner.act('approve-essay'); await owner.toast('اعتُمدت'); await owner.tab('grades');
   // حضوري (0+80)/2=40، أونلاين 1/4=25، القسم 40×70%+25×30%=35.5، العام 7.1
   await owner.sees('35.5%'); await owner.sees('7.1%'); await owner.shot('grades');
@@ -236,16 +239,37 @@ try {
 
   // تصحيح درجة معتمدة: تعود إلى الشيخ وتُسحب من الطالب ثم تُعتمد من جديد
   await owner.tab('essays'); await owner.page.locator('[id^="ins_"]').last().locator('summary').click(); await owner.act('return-essay'); await owner.toast('أُعيدت الإجابة');
-  await student.page.reload(); await student.sees('خطوتك التالية'); assert(!(await student.page.textContent('#view')).includes('درجتك: 80%'));
+  await student.page.reload(); await student.sees('أين وصل المسار؟'); assert(!(await student.page.textContent('#view')).includes('درجتك: 80%'));
   await sheikh.act('refresh'); await sheikh.page.waitForFunction(() => !document.getElementById('view').innerText.includes('80%، تنتظر الإدارة')); await sheikh.page.fill('.input-num', '100'); await sheikh.act('grade-essay'); await sheikh.toast('حُفظت الدرجة');
   await owner.act('refresh'); await owner.sees('اعتمادك (1)'); await owner.act('approve-essay'); await owner.toast('اعتُمدت');
-  await student.page.reload(); await student.sees('خطوتك التالية'); assert((await student.page.textContent('#view')).includes('درجتك: 100%'));
+  await student.page.reload(); await student.sees('أين وصل المسار؟'); assert((await student.page.textContent('#view')).includes('درجتك: 100%'));
+
+  // الدخول والوقت: دخول واحد مهما حدّث الصفحة، ثم دخول ثانٍ ووقت بعد انقطاع
+  const store = async (path, init) => (await fetch(`http://127.0.0.1:8080/v1/projects/demo-dawa/databases/(default)/documents/${path}`, { ...init, headers: { authorization: 'Bearer owner', 'content-type': 'application/json' } })).json();
+  const visits = async () => { const [doc] = (await store('activity')).documents; const [day] = Object.values(doc.fields.days.mapValue.fields); const f = day.mapValue.fields; return { doc, n: +f.n.integerValue, m: +f.m.integerValue }; };
+  const seen1 = await visits(); assert.deepEqual([seen1.n, seen1.m], [1, 0]);
+  await store(seen1.doc.name.split('/documents/')[1] + '?updateMask.fieldPaths=last', { method: 'PATCH', body: JSON.stringify({ fields: { last: { timestampValue: new Date(Date.now() - 40 * 6e4).toISOString() } } }) });
+  await student.page.evaluate(id => localStorage.setItem(`time_${id}`, String(7.5 * 6e4)), seen1.doc.name.split('/').at(-1));
+  await student.page.reload(); await student.sees('أين وصل المسار؟'); await student.page.waitForTimeout(800);
+  const seen2 = await visits(); assert.deepEqual([seen2.n, seen2.m], [2, 7]);
+
+  // المسابقات: أولويات يحددها، ثم إعلان الفائزين في صفحة الطالب
+  await owner.tab('contests'); await owner.act('new-contest'); await owner.act('save-contest'); await owner.toast('اكتب اسم المسابقة');
+  await owner.fill('contest.title', `مسابقة الأسبوع ${XSS}`); await owner.fill('contest.note', 'الجائزة كتاب'); await owner.act('criterion-up', 'days');
+  assert((await owner.page.locator('#contestForm .list-row').first().innerText()).includes('أيام الدخول')); await owner.shot('contest-form');
+  await owner.act('save-contest'); await owner.toast('حُفظت المسابقة'); await owner.sees('زيد');
+  await student.page.reload(); await student.sees('مسابقة الأسبوع'); await student.sees('الجائزة كتاب'); assert(!(await student.text()).includes('الفائزون'));
+  await owner.act('announce-winners'); await owner.toast('أُعلن الفائزون'); await owner.sees('الفائزون المعلنون'); await owner.shot('contests');
+  await student.page.reload(); await student.sees('🥇 زيد'); await student.shot('student-phone-contest');
+  await owner.act('edit-contest'); await owner.act('save-contest'); await owner.toast('حُفظت المسابقة'); await owner.sees('الفائزون المعلنون');
+  await owner.act('cancel-winners'); await owner.toast('أُلغي الإعلان'); await owner.act('delete-contest'); await owner.toast('حُذفت المسابقة'); await owner.sees('لا توجد مسابقات بعد');
 
   // سحب القاعدة: المالك وحده
-  await owner.tab('accounts'); await owner.sees('st1@test.com');
-  await owner.page.click('[id="accountSearch"]'); await owner.page.keyboard.type('غير موجود'); await owner.sees('لا توجد نتائج');
-  await owner.fill('accountSearch', 'ST1@'); await owner.sees('زيد'); await owner.fill('accountSearch', '');
-  await owner.page.click('[id^="acc_"] > summary'); await owner.sees('لكل داء دواء'); await owner.shot('accounts');
+  await owner.tab('accounts'); await owner.act('refresh'); await owner.page.waitForTimeout(400); await owner.sees('آخر دخول اليوم');
+  await owner.page.click('[id="list.search"]'); await owner.page.keyboard.type('غير موجود'); await owner.sees('لا توجد نتائج');
+  await owner.fill('list.search', 'ST1@'); await owner.sees('زيد'); await owner.fill('list.search', '');
+  await owner.page.selectOption('[id="list.track"]', 'online'); await owner.sees('لا توجد نتائج'); await owner.page.selectOption('[id="list.track"]', ''); await owner.sees('آخر دخول اليوم');
+  await owner.page.click('[id^="acc_"] > summary'); await owner.sees('لكل داء دواء'); await owner.sees('st1@test.com'); await owner.sees('مرات الدخول'); await owner.sees('7 د'); await owner.shot('accounts');
   owner.answer = 'زيد بن ثابت'; await owner.act('rename-student'); await owner.toast('عُدّل الاسم'); await owner.sees('زيد بن ثابت');
   const [csv] = await Promise.all([owner.page.waitForEvent('download'), owner.act('export-csv')]);
   assert(readFileSync(await csv.path(), 'utf8').includes('st1@test.com'));
@@ -258,25 +282,25 @@ try {
 
   // صلاحيات كاملة: يضيف أشخاصاً بطلب ينتظر المالك، ولا يرى الحسابات ولا يزيل أحداً
   await owner.tab('people'); await owner.act('new-person'); await owner.fill('person.name', 'المساعد'); await owner.fill('person.email', 'helper@test.com');
-  await owner.page.check('[id="person.perms.admin"]'); assert.equal(await owner.page.locator('[id="person.perms.teach"]').count(), 0);
-  await owner.act('save-person'); await owner.toast('حُفظت الصلاحيات'); await owner.sees('helper@test.com'); await owner.tab('grades');
+  assert.equal(await owner.page.locator('.perms input:checked').count(), await owner.page.locator('.perms input').count()); await owner.shot('person-form');
+  await owner.act('save-person'); await owner.toast('حُفظت الصلاحيات'); await owner.sees('helper@test.com'); await owner.sees('مدير البرنامج'); await owner.tab('grades');
   const helper = await person('hp', 'helper@test.com', 'مساعد'); await helper.login(); await helper.sees('حالة المنصة');
-  await helper.tab('grades'); assert.deepEqual(await helper.subnav(), ['الترتيب', 'التصحيح']);
+  await helper.tab('grades'); assert.deepEqual(await helper.subnav(), ['الطلاب', 'الترتيب', 'المسابقات', 'التصحيح']); await helper.tab('accounts'); assert.equal(await helper.page.locator('[data-action="delete-student"], [data-action="export-csv"]').count(), 0);
   await helper.tab('settings'); assert.equal(await helper.page.locator('[data-action="export-all"]').count(), 0); await helper.act('save-settings'); await helper.toast('حُفظت الإعدادات');
   await helper.tab('front'); await helper.act('save-front'); await helper.toast('حُفظت الواجهة');
-  const ask = async (name, email) => { await helper.tab('people'); await helper.act('new-person'); await helper.fill('person.name', name); await helper.fill('person.email', email); await helper.page.check('[id="person.perms.teach"]');
-    await helper.act('save-person'); await helper.toast('وصل الطلب إلى المالك'); await helper.sees(email); };
-  await ask(`شيخ جديد ${XSS}`, 'New@test.com'.toLowerCase()); await helper.sees('ينتظر موافقة المالك'); assert.equal(await helper.page.locator('[data-action="delete-person"]').count(), 0); await helper.shot('people-helper');
+  const ask = async (name, email) => { await helper.tab('people'); await helper.act('new-person'); await helper.fill('person.name', name); await helper.fill('person.email', email); await helper.page.selectOption('[id="person.preset"]', ''); await helper.fill('person.title', 'مساعد الشيخ'); await helper.page.click('[data-action="all-perms"][data-id=""]'); await helper.page.check('[id="person.perms.teach"]');
+    await helper.act('save-person'); await helper.toast('وصل الطلب إلى الرئيس'); await helper.sees(email); };
+  await ask(`شيخ جديد ${XSS}`, 'New@test.com'.toLowerCase()); await helper.sees('ينتظر موافقة الرئيس'); assert.equal(await helper.page.locator('[data-action="delete-person"]').count(), 0); await helper.shot('people-helper');
   const added2 = await person('nw', 'new@test.com', 'جديد'); await added2.login(); await added2.sees('خطوة واحدة');
   // يصل الإشعار والمالك في تبويب آخر وبلا تحديث للصفحة
   await owner.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await owner.page.waitForSelector('#alerts [data-action="review-requests"]'); assert((await owner.page.title()).startsWith('(1)')); await owner.sees('لوحة الصدارة'); await owner.shot('request-alert');
   await owner.act('review-requests'); await owner.sees('طلبات تنتظر موافقتك (1)'); await owner.sees('المساعد'); await owner.shot('request-review');
-  await owner.act('approve-request'); await owner.toast('تمت الموافقة'); await owner.sees('أضافه المساعد'); assert(!(await owner.page.title()).startsWith('('));
+  await owner.act('approve-request'); await owner.toast('تمت الموافقة'); await owner.sees('أضافه المساعد'); await owner.sees('مساعد الشيخ'); assert(!(await owner.page.title()).startsWith('('));
   await added2.page.reload(); await added2.sees('لا شيء ينتظرك');
   await ask('شخص آخر', 'other@test.com'); await owner.page.reload(); await owner.page.waitForSelector('#alerts [data-action="review-requests"]');
   await owner.act('review-requests'); await owner.act('reject-request'); await owner.toast('رُفض الطلب'); assert(!(await owner.text()).includes('other@test.com'));
-  await helper.act('refresh'); await helper.sees('لم يوافق المالك'); await helper.sees('وافق المالك');
+  await helper.act('refresh'); await helper.sees('لم يوافق الرئيس'); await helper.sees('وافق الرئيس');
   await owner.act('delete-person', 'new@test.com'); await owner.toast('أُزيلت'); await added2.page.reload(); await added2.sees('خطوة واحدة');
 
   // الشاشات على الجوال وبالوضع الفاتح
