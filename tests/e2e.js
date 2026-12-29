@@ -158,7 +158,19 @@ try {
   await admin.fill('lessons.1.0.url', 'javascript:alert(1)'); await admin.act('save-lessons', '1'); await admin.toast('https://');
   await admin.fill('lessons.1.0.url', 'https://zoom.us/j/1'); await admin.act('save-lessons', '1'); await admin.toast('حُفظت دروس القسم');
   await admin.act('add-lesson', '1'); await admin.fill('lessons.1.4.title', 'درس مسودة'); await admin.page.check('[id="lessons.1.4.hidden"]'); await admin.act('save-lessons', '1'); await admin.sees('عدد الدروس: 5');
-  await admin.shot('track-online'); await admin.tab('student'); assert(!(await admin.page.textContent('#view')).includes('درس مسودة')); await admin.tab('inperson');
+  // توزيع الكتاب: ملف واحد، ولكل درس صفحاته. تعديل لم يُحفظ في درس يبقى كما هو
+  const book = await PDFDocument.create(); for (let i = 1; i <= 640; i++) book.addPage([i, 400]);
+  await admin.act('share-book'); await admin.toast('اختر ملف الكتاب');
+  await admin.page.setInputFiles('#bookFile', { name: 'book.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await book.save()) });
+  assert.equal(await admin.page.textContent('#bookCard .file-name'), 'book.pdf'); assert.equal(await admin.page.locator('.book-row').count(), 13);
+  await admin.fill('book.pages.on-1-2', 'صفحة'); await admin.act('share-book'); await admin.toast('غير مفهومة'); await admin.fill('book.pages.on-1-2', '26-36');
+  await admin.fill('book.pages.on-5-2', '600'); await admin.act('share-book'); await admin.toast('خارج الملف'); await admin.fill('book.pages.on-5-2', '6-8، 549');
+  await admin.fill('lessons.1.3.title', 'عنوان لم يُحفظ'); await admin.act('share-book'); await admin.toast('رُفعت صفحات الدروس: 12');
+  assert.equal(await admin.page.locator('.book-row .pill-open').count(), 12); assert.equal(await admin.page.inputValue('[id="lessons.1.3.title"]'), 'عنوان لم يُحفظ');
+  const [cut] = await Promise.all([admin.page.waitForEvent('download'), admin.page.click('#online_1 [data-action="download"] >> nth=2')]);
+  const cutPages = (await PDFDocument.load(readFileSync(await cut.path()))).getPages().map(p => p.getWidth() - 73);
+  assert.deepEqual([cutPages.length, cutPages[0], cutPages[14], cutPages[15], cutPages.at(-1)], [28, 36, 50, 86, 98]);
+  await admin.page.reload(); await admin.tab('online'); await admin.shot('track-online'); await admin.tab('student'); assert(!(await admin.page.textContent('#view')).includes('درس مسودة')); await admin.tab('inperson');
   // تعديل محاضرة منشورة يصل دون إخفائها، ثم إضافة قسم وترتيبه وحذفه
   if (!await admin.page.isVisible('[data-action="edit-lecture"]')) await admin.page.click('[id^="pub_"] > summary');
   await admin.act('edit-lecture'); await admin.sees('هذه المحاضرة منشورة'); await admin.fill('lecture.time', '21:30');

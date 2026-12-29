@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as Core from '../assets/core.js';
-import { defaultPlan } from '../assets/defaults.js';
+import { BOOK, defaultPlan } from '../assets/defaults.js';
 
 const lecture = (over = {}) => ({
   id: 'L', sectionId: '1', title: 'محاضرة', date: '2027-01-11', time: '', sheikhName: 'ش', published: true, by: 'sheikh@x.com', rev: 1,
@@ -135,4 +135,12 @@ test('المسابقات: الأولوية الأولى تحكم، والتال�
   assert.deepEqual(rank({ order: ['minutes', 'score', 'days', 'early'], from: '2027-01-10', to: '2027-01-13' }), ['1:half', '2:late']);
   assert.deepEqual(rank({ track: 'inPerson', order: ['early', 'score', 'days', 'minutes'] }), ['1:early', '2:late', '3:half']); // تساويا في وقت الإرسال والدرجة، ففصلت أيام الدخول
   assert.deepEqual(rank({ track: 'online', order: ['score', 'minutes', 'days', 'early'] }), ['1:late', '2:early', '3:online', '4:half']);
+});
+
+test('صفحات الكتاب: مدى أو أكثر، بأرقام عربية أو لاتينية', () => {
+  assert.deepEqual(Core.parsePages('3-5، 8'), [3, 4, 5, 8]);
+  assert.deepEqual(Core.parsePages(' ٣ – ٥ ,٨ إلى ٩'), [3, 4, 5, 8, 9]);
+  for (const bad of ['', '5-3', '0-2', 'a', '3-', '1-2-3', '3.5']) assert.equal(Core.parsePages(bad), null, bad);
+  for (const [id, text] of Object.entries(BOOK.pages)) assert.ok(Core.parsePages(text), id);
+  assert.deepEqual(Object.keys(BOOK.pages), defaultPlan.sections.flatMap(s => s.lessons.map(l => l.id)));
 });

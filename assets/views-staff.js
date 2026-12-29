@@ -1,6 +1,6 @@
 // لوحة الإدارة. كل شخص يرى الصفحات التي مُنح صلاحيتها، والقواعد في firestore.rules تفرض ذلك.
 import { activitySummary, CRITERIA, dayDate, dayNumber, formatDate, formatLast, formatMinutes, formatTime, gmailLinks, hasContent, html, rankContest, rankStudents, reminderText, searchKey, studentMetrics, trackOf, TRACKS, upcomingSessions, whatsappLink } from './core.js';
-import { DEFAULT_LOGO } from './defaults.js';
+import { BOOK, DEFAULT_LOGO } from './defaults.js';
 import { heroView, studentView, topicsView } from './views-public.js';
 import { app, area, button, can, check, fileButton, filePicker, icon, input, isOwner, isStaff, lectureCard, muted, pill, select, siteUrl, stat, texts, today, ui } from './ui.js';
 
@@ -196,7 +196,20 @@ function myLecturesView() {
 function onlineView() {
   return html`<section class="card"><h2>المسار الأونلاين</h2>
       ${muted('دروس كل قسم: الرابط والموعد وصفحات الكتاب. افتح القسم وعدّل دروسه ثم احفظ.')}
-      ${data().plan.sections.map(lessonsEditor)}</section>`;
+      ${data().plan.sections.map(lessonsEditor)}</section>${bookCard()}`;
+}
+// ملف الكتاب يُختار مرة واحدة، وتُقتطع منه صفحات كل الدروس في المتصفح ثم تُرفع
+export const bookLessons = () => data().plan.sections.flatMap(s => s.lessons);
+function bookCard() {
+  const lessons = bookLessons();
+  ui.book ??= { before: String(BOOK.before), pages: Object.fromEntries(lessons.map(l => [l.id, l.file?.pages ?? BOOK.pages[l.id] ?? ''])) };
+  return html`<section class="card" id="bookCard"><h2>توزيع صفحات الكتاب على الدروس</h2>
+    ${muted('اختر ملف الكتاب كاملاً مرة واحدة، فيأخذ كل درس صفحاته منه. لا يُرفع الكتاب كله، بل الصفحات المكتوبة هنا فقط، ولا يفتحها إلا من سجل دخوله.')}
+    <div class="grid-2">${filePicker('bookFile', 'ملف الكتاب (PDF)', 'application/pdf')}${input('book.before', 'عدد صفحات الملف قبل الصفحة 1 من الكتاب', { type: 'number' })}</div>
+    <h3>صفحات كل درس كما طُبعت في الكتاب</h3>
+    <div class="grid-2">${lessons.map(l => html`<div class="book-row">${input(`book.pages.${l.id}`, l.title, { max: 100, placeholder: 'مثال: 3-26، 86-98' })}${l.file ? pill('open', 'مرفوعة ✓') : pill('locked', 'بلا ملف')}</div>`)}</div>
+    ${muted('الدرس الذي تترك صفحاته فارغة لا يتغير.')}
+    <div class="actions">${button('share-book', 'تجهيز الصفحات ورفعها')}</div></section>`;
 }
 function lessonsEditor(sec) {
   const lessons = ui.lessons[sec.id] ??= structuredClone(sec.lessons);

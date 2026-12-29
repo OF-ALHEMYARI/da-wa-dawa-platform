@@ -195,6 +195,10 @@ export async function changeContent(change) {
 export const saveSection = (id, patch) => changeContent(plan => {
   plan.sections = plan.sections.map(s => (s.id === id ? { ...s, ...patch } : s));
 });
+// files: لكل درس ملف صفحاته الجديد
+export const setLessonFiles = files => changeContent(plan => {
+  for (const lesson of plan.sections.flatMap(s => s.lessons)) if (files.has(lesson.id)) lesson.file = files.get(lesson.id);
+});
 export const addSection = id => changeContent(plan => { plan.sections.push(newSection(id)); });
 export const moveSectionUp = id => changeContent(plan => {
   const i = plan.sections.findIndex(s => s.id === id);

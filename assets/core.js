@@ -38,6 +38,14 @@ export function parseGrade(value) {
   return Number.isFinite(n) && n >= 0 && n <= 100 ? n : null;
 }
 
+// «3-26، 86-98» ← أرقام الصفحات بالترتيب، أو null إذا لم يُفهم النص
+export function parsePages(value) {
+  const text = trim(value).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\s*(?:[-–—]|إلى)\s*/g, '-');
+  const ranges = text.split(/[\s,،؛;]+/).filter(Boolean).map(part => /^(\d{1,4})(?:-(\d{1,4}))?$/.exec(part)).map(m => m && [Number(m[1]), Number(m[2] || m[1])]);
+  if (!ranges.length || ranges.some(r => !r || r[0] < 1 || r[0] > r[1])) return null;
+  return ranges.flatMap(([from, to]) => Array.from({ length: to - from + 1 }, (_, i) => from + i));
+}
+
 // للبحث: توحيد الهمزات والتاء المربوطة والألف المقصورة وحذف التشكيل
 export const searchKey = value => trim(value).toLowerCase().replace(/[\u064B-\u065F\u0670\u0640]/g, '')
   .replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ');

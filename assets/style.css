@@ -505,3 +505,8 @@ body::before {
   .ad:only-child:has(img) { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; align-items: center; }
   .ad:only-child:has(img) .ad-body { padding: 32px; font-size: 1.05rem; }
 }
+
+/* توزيع صفحات الكتاب */
+.book-row { display: flex; align-items: flex-end; gap: 10px; }
+.book-row .field { flex: 1; min-width: 0; }
+.book-row .pill { margin-bottom: 12px; flex-shrink: 0; }
