@@ -6,7 +6,8 @@ import { collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, se
 
 let env;
 const OWNER = 'owner@test.com';
-const user = (uid, email = `${uid}@test.com`, verified = true) => env.authenticatedContext(uid, { email, email_verified: verified }).firestore();
+const user = (uid, email = `${uid}@test.com`, verified = true, provider = 'google.com') =>
+  env.authenticatedContext(uid, { email, email_verified: verified, firebase: { sign_in_provider: provider } }).firestore();
 const owner = () => user('owner', OWNER);
 const anon = () => env.unauthenticatedContext().firestore();
 const ok = assertSucceeds, no = assertFails;
@@ -63,6 +64,15 @@ test('التسجيل: ببياناته هو فقط، ويتوقف عند إغل�
   await no(setDoc(doc(user('n2'), 'students/n2'), blank)); // بلا حساب
   await updateDoc(doc(owner(), 'public/site'), { registrationOpen: false });
   await no(join(user('n2'), 'n2'));
+});
+
+test('كلمة المرور: تكفي الطالب بعد تفعيل إيميله، ولا تفتح صلاحيات المالك ولا المصرح لهم', async () => {
+  const by = (uid, email, verified = true) => user(uid, email, verified, 'password');
+  await no(join(by('n1', 'n1@test.com', false), 'n1'));
+  await ok(join(by('n1', 'n1@test.com'), 'n1')); await ok(getDoc(doc(by('n1', 'n1@test.com'), 'config/program')));
+  await no(getDocs(collection(by('x', OWNER), 'roles'))); await no(getDocs(collection(by('x', OWNER), 'accounts')));
+  await no(getDoc(doc(by('a', 'admin@test.com'), 'config/plan'))); await no(getDocs(collection(by('g', 'grades@test.com'), 'students')));
+  await ok(getDoc(doc(by('g', 'grades@test.com'), 'roles/grades@test.com'))); // ليعرف أن عليه الدخول بحساب Google
 });
 
 test('الطالب لا يقرأ غيره ولا يمنح نفسه درجة أو صلاحية', async () => {

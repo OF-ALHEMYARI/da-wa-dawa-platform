@@ -3,7 +3,7 @@ import { formatDate, hasContent, html, questionScore, sectionLectures, studentMe
 import { configured } from './api.js';
 import { defaultOutline } from './defaults.js';
 import { bookView } from './book.js';
-import { app, area, button, check, fileButton, getPath, input, lectureCard, linkButton, muted, pill, stat, texts } from './ui.js';
+import { app, area, button, check, fileButton, getPath, input, lectureCard, linkButton, muted, pill, stat, texts, ui } from './ui.js';
 
 const GOOGLE = html`<svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.7 1.2 9.2 3.6l6.9-6.9A23.9 23.9 0 0 0 24 0 24 24 0 0 0 2.6 13.2l8 6.2C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M47 24.6c0-1.6-.2-3.1-.4-4.6H24v9h12.9a11 11 0 0 1-4.8 7.2l7.7 6A23.8 23.8 0 0 0 47 24.6z"/><path fill="#FBBC05" d="M10.5 28.6a14.5 14.5 0 0 1 0-9.2l-8-6.2a24 24 0 0 0 0 21.6l8-6.2z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.2 1.5-5 2.3-8.2 2.3-6.3 0-11.6-4.2-13.5-9.9l-8 6.2A24 24 0 0 0 24 48z"/></svg>`;
 
@@ -29,19 +29,58 @@ export function heroView(site, preview = false) {
         ${t.heading && html`<h2 class="hero-title">${t.heading}</h2>`}
         ${t.intro && html`<p class="pre">${t.intro}</p>`}
         ${configured
-          ? html`<button type="button" class="btn btn-google" data-action="sign-in" ${preview && html`disabled`}>${GOOGLE} الدخول بحساب Google</button>`
+          ? html`<div class="actions hero-actions">${site?.registrationOpen !== false && button('auth', 'إنشاء حساب', { id: 'up', disabled: preview })}
+            ${button('auth', 'تسجيل الدخول', { id: 'in', kind: 'outline', disabled: preview })}</div>`
           : html`<p class="notice">يُفتح التسجيل قريباً.</p>`}
       </div>
       ${!site?.hideBook && bookView(site?.outline || defaultOutline, t)}
     </section>`;
 }
-export const landingView = () => html`${heroView(app.site)}${adsView()}`;
+export const landingView = () => (ui.auth.mode ? authView() : html`${heroView(app.site)}${adsView()}`);
+
+// ==================== الدخول ====================
+const googleButton = html`<button type="button" class="btn btn-google" data-action="sign-in">${GOOGLE} المتابعة بحساب Google</button>`;
+const linkAction = (action, id, label) => html`<button type="button" class="link-btn" data-action="${action}" data-id="${id}">${label}</button>`;
+// كلمة المرور تُقرأ من الحقل عند الإرسال ولا تُحفظ في حالة الصفحة
+const passwordField = isNew => html`<div class="field"><label for="authPassword">كلمة المرور</label>
+  <div class="password"><input id="authPassword" name="password" type="password" dir="ltr" maxlength="100" autocomplete="${isNew ? 'new-password' : 'current-password'}">
+    <button type="button" class="link-btn" data-action="show-password" aria-controls="authPassword">إظهار</button></div>
+  ${isNew && html`<p class="hint">8 أحرف على الأقل.</p>`}</div>`;
+const AUTH = {
+  in: { title: 'تسجيل الدخول', submit: 'دخول' },
+  up: { title: 'إنشاء حساب', submit: 'إنشاء الحساب' },
+  reset: { title: 'استعادة كلمة المرور', submit: 'إرسال رابط الاستعادة' }
+};
+function authView() {
+  const { mode, email, sent } = ui.auth;
+  if (sent) return html`<section class="card auth"><h2>راجع إيميلك</h2>
+    <p>إن كان <bdi>${email}</bdi> مسجلاً فستصلك رسالة فيها رابط لاختيار كلمة مرور جديدة.</p>${muted('إن لم تجدها خلال دقائق فابحث في البريد غير المرغوب (Spam).')}
+    <div class="actions">${button('auth', 'العودة إلى تسجيل الدخول', { id: 'in' })}</div></section>`;
+  return html`<section class="card auth"><h2>${AUTH[mode].title}</h2>
+    ${mode === 'reset' ? muted('اكتب إيميلك لنرسل إليك رابطاً تختار منه كلمة مرور جديدة.') : html`${googleButton}<p class="divider"><span>أو بالإيميل</span></p>`}
+    <form data-submit="${mode}" novalidate>
+      <div class="field"><label for="auth.email">الإيميل</label><input id="auth.email" name="email" type="email" dir="ltr" data-bind="auth.email" value="${email}" maxlength="200" autocomplete="email" inputmode="email"></div>
+      ${mode !== 'reset' && passwordField(mode === 'up')}
+      ${mode === 'in' && linkAction('auth', 'reset', 'نسيت كلمة المرور؟')}
+      <p class="form-error" role="alert"></p>
+      <button type="submit" class="btn">${AUTH[mode].submit}</button>
+    </form>
+    ${mode === 'up' && html`<p class="hint">بإنشاء الحساب توافق على <a href="privacy.html" class="accent">سياسة الخصوصية</a>.</p>`}
+    <p class="auth-switch">${mode === 'in' ? html`ليس لديك حساب؟ ${linkAction('auth', 'up', 'إنشاء حساب')}` : html`لديك حساب؟ ${linkAction('auth', 'in', 'تسجيل الدخول')}`}</p>
+    ${linkAction('auth', '', 'العودة إلى الصفحة الرئيسية')}</section>`;
+}
+export const verifyView = () => html`<section class="card auth"><h2>فعّل إيميلك</h2>
+  <p>أرسلنا رابط التفعيل إلى <bdi><strong>${app.session.email}</strong></bdi>. افتحه، ثم عد إلى هنا.</p>
+  ${muted('إن لم تجد الرسالة خلال دقائق فابحث في البريد غير المرغوب (Spam).')}
+  <div class="actions">${button('check-verified', 'فعّلته، أكمل')}${button('resend-verification', 'إعادة إرسال الرسالة', { kind: 'outline' })}</div>
+  <p class="auth-switch">${linkAction('sign-out', '', 'استخدام إيميل آخر')}</p></section>`;
+const googleNotice = () => app.session.roleNeedsGoogle && html`<section class="notice-card row-between"><span>لديك صلاحيات إدارية، وتعمل عند الدخول بحساب Google.</span>${googleButton}</section>`;
 
 export function registerView() {
   if (!app.site?.registrationOpen) {
-    return html`<section class="card narrow"><h2>التسجيل مغلق حالياً</h2>${muted('تابع الإعلانات لمعرفة موعد فتحه.')}</section>${adsView()}`;
+    return html`${googleNotice()}<section class="card narrow"><h2>التسجيل مغلق حالياً</h2>${muted('تابع الإعلانات لمعرفة موعد فتحه.')}</section>${adsView()}`;
   }
-  return html`
+  return html`${googleNotice()}
     <section class="card narrow">
       <h2>خطوة واحدة لإكمال التسجيل</h2>
       ${input('register.name', 'اسمك الكامل', { max: 60 })}
@@ -51,7 +90,7 @@ export function registerView() {
     </section>`;
 }
 
-const waiting = student => html`
+const waiting = student => html`${googleNotice()}
   <section class="card narrow center"><h2>تم تسجيلك يا ${student.name}</h2>
     ${muted('ستظهر هنا دروسك وأسئلتك عند بدء البرنامج.')}</section>${adsView()}`;
 
@@ -64,7 +103,7 @@ export function studentView(preview) {
 
   const m = studentMetrics(program, app.keys, student);
   const next = nextStep(program, student);
-  return html`
+  return html`${!preview && googleNotice()}
     ${preview && html`<p class="notice">هذه معاينة لما يراه الطالب، ولا يُحفظ منها شيء. ${!program.portalOpen && 'صفحة الطلاب مخفية عنهم الآن.'}</p>`}
     ${program.notice && html`<section class="notice-card"><strong>تنبيه من الإدارة</strong><p class="pre">${program.notice.text}</p></section>`}
     <section class="card student-head">
