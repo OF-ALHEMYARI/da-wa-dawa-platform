@@ -1,0 +1,143 @@
+// ما يراه الزائر والمسجل الجديد والطالب.
+import { formatDate, hasContent, html, questionScore, sectionLectures, studentMetrics } from './core.js';
+import { configured } from './api.js';
+import { defaultOutline } from './defaults.js';
+import { bookView } from './book.js';
+import { app, area, button, check, fileButton, getPath, input, lectureCard, linkButton, muted, pill, stat } from './ui.js';
+
+const GOOGLE = html`<svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.7 1.2 9.2 3.6l6.9-6.9A23.9 23.9 0 0 0 24 0 24 24 0 0 0 2.6 13.2l8 6.2C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M47 24.6c0-1.6-.2-3.1-.4-4.6H24v9h12.9a11 11 0 0 1-4.8 7.2l7.7 6A23.8 23.8 0 0 0 47 24.6z"/><path fill="#FBBC05" d="M10.5 28.6a14.5 14.5 0 0 1 0-9.2l-8-6.2a24 24 0 0 0 0 21.6l8-6.2z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.2 1.5-5 2.3-8.2 2.3-6.3 0-11.6-4.2-13.5-9.9l-8 6.2A24 24 0 0 0 24 48z"/></svg>`;
+
+export function adsView() {
+  const ads = app.site?.ads || [];
+  return ads.length > 0 && html`
+    <section aria-label="الإعلانات"><h2>الإعلانات</h2>
+      <div class="ads">${ads.map(ad => html`
+        <article class="ad card" data-tilt>
+          ${ad.hasImage && html`<img data-ad="${ad.id}" alt="${ad.title}">`}
+          <div class="ad-body"><h3>${ad.title}</h3>${ad.text && html`<p class="pre">${ad.text}</p>`}${linkButton(ad.link, 'التفاصيل')}</div>
+        </article>`)}</div>
+    </section>`;
+}
+
+export function landingView() {
+  return html`
+    <section class="hero">
+      <div class="hero-text">
+        <p class="verse">﴿وَعَجِلْتُ إِلَيْكَ رَبِّ لِتَرْضَىٰ﴾</p>
+        <h2 class="hero-title">رحلة مع كتاب «الداء والدواء»</h2>
+        <p>محاضرات حضورية ودروس أونلاين مع كتاب الإمام ابن القيم، من 11 يناير حتى 20 رمضان. سجّل بحساب Google لتتابع دروسك وإنجازك.</p>
+        ${configured
+          ? html`<button type="button" class="btn btn-google" data-action="sign-in">${GOOGLE} الدخول بحساب Google</button>`
+          : html`<p class="notice">يُفتح التسجيل قريباً.</p>`}
+      </div>
+      ${bookView(app.site?.outline || defaultOutline)}
+    </section>
+    ${adsView()}`;
+}
+
+export function registerView() {
+  if (!app.site?.registrationOpen) {
+    return html`<section class="card narrow"><h2>التسجيل مغلق حالياً</h2>${muted('تابع الإعلانات لمعرفة موعد فتحه.')}</section>${adsView()}`;
+  }
+  return html`
+    <section class="card narrow">
+      <h2>خطوة واحدة لإكمال التسجيل</h2>
+      ${input('register.name', 'اسمك الكامل', { max: 60 })}
+      ${check('register.reminders', 'أرسلوا لي تذكيراً بالدروس على الإيميل', app.session.email)}
+      <div class="actions">${button('register', 'إكمال التسجيل')}</div>
+      ${muted('يظهر اسمك ودرجاتك لإدارة البرنامج فقط، ويصحح الشيخ إجاباتك بلا اسم.')}
+    </section>`;
+}
+
+const waiting = student => html`
+  <section class="card narrow center"><h2>تم تسجيلك يا ${student.name}</h2>
+    ${muted('ستظهر هنا دروسك وأسئلتك عند بدء البرنامج.')}</section>${adsView()}`;
+
+// ==================== صفحة الطالب ====================
+export function studentView(preview) {
+  const { program, session } = app;
+  const student = preview ? { id: 'preview', name: 'معاينة', active: true, answers: {}, essays: {}, lessons: {}, grades: {} } : session.student;
+  if (!student.active) return html`<section class="card narrow"><h2>حسابك موقوف</h2>${muted('تواصل مع إدارة البرنامج.')}</section>`;
+  if (!program || (!program.portalOpen && !preview)) return waiting(student);
+
+  const m = studentMetrics(program, app.keys, student);
+  const next = nextStep(program, student);
+  return html`
+    ${preview && html`<p class="notice">هذه معاينة لما يراه الطالب، ولا يُحفظ منها شيء. ${!program.portalOpen && 'صفحة الطلاب مخفية عنهم الآن.'}</p>`}
+    ${program.notice && html`<section class="notice-card"><strong>تنبيه من الإدارة</strong><p class="pre">${program.notice.text}</p></section>`}
+    <section class="card student-head">
+      <div class="ring" data-ring="${m.overallPct}" role="img" aria-label="إنجازك ${m.overallPct}%"><span>${m.overallPct}%</span></div>
+      <div class="grow"><h2>أهلاً ${student.name}</h2>
+        ${next ? html`<p>خطوتك التالية: <strong>${next.title}</strong></p><div class="actions">${button('go-to', 'ابدأ الآن', { id: next.target })}</div>`
+          : muted('أنجزت كل المتاح حالياً، بارك الله فيك.')}
+      </div>
+      ${linkButton(program.whatsappUrl, 'انضم لمجموعة واتساب', 'outline')}
+    </section>
+    ${program.sections.map((sec, i) => sectionView(program, student, sec, m.breakdown[i], i, sec.id === next?.sectionId, preview))}
+    ${adsView()}
+    ${!preview && session.account && html`<section class="card"><h2>التذكير</h2>
+      <label class="option"><input type="checkbox" id="reminders" data-change="reminders" ${session.account.reminders && html`checked`}> <span>تذكيري بالدروس على الإيميل</span></label></section>`}`;
+}
+
+function nextStep(program, student) {
+  for (const sec of program.sections.filter(s => s.state === 'open')) {
+    const lesson = sec.lessons.find(l => !student.lessons[l.id]);
+    const lecture = sectionLectures(program, sec.id).find(l => l.questions.length && !student.answers[l.id]);
+    // الأقرب موعداً أولاً، وما لا موعد له في الآخر
+    const first = [lesson && { ...lesson, target: `lesson_${lesson.id}` }, lecture && { ...lecture, target: `lec_${lecture.id}` }]
+      .filter(Boolean).sort((a, b) => (a.date || '9').localeCompare(b.date || '9'))[0];
+    if (first) return { ...first, sectionId: sec.id };
+  }
+  return null;
+}
+
+function sectionView(program, student, sec, pct, index, expanded, preview) {
+  const title = html`<span class="section-number">${index + 1}</span><span class="grow">${sec.title}</span>`;
+  if (!hasContent(sec)) return html`<section class="card section-row locked">${title}${pill('locked', 'قريباً')}</section>`;
+  const lectures = sectionLectures(program, sec.id);
+  return html`
+    <details class="card section" id="sec_${sec.id}" ${expanded && html`open`}>
+      <summary class="section-row">${title}${sec.state === 'done' && pill('locked', 'انتهى')}<span class="accent">${pct.sectionTotalPct}%</span></summary>
+      <div class="grid-3 mt">${stat(`${pct.sectionTotalPct}%`, 'إنجاز القسم')}${stat(`${pct.inPersonPct}%`, 'المحاضرات')}${stat(`${pct.onlinePct}%`, 'الأونلاين')}</div>
+      ${lectures.length > 0 && html`<h3>المحاضرات الحضورية</h3>${lectures.map(l => lectureView(student, l, preview))}`}
+      ${sec.lessons.length > 0 && html`<h3>الدروس الأونلاين</h3>${sec.lessons.map(l => {
+        const done = Boolean(student.lessons[l.id]);
+        return html`<div class="lesson" id="lesson_${l.id}">
+          <div class="grow"><strong>${l.title}</strong>${l.date && html`<br><small class="muted">${formatDate(l.date, l.time)}</small>`}</div>
+          <div class="actions">${linkButton(l.url, 'فتح الدرس')}${fileButton(l.file)}
+            <button type="button" class="btn btn-sm ${done ? '' : 'btn-outline'}" data-action="toggle-lesson" data-id="${l.id}" aria-pressed="${done}" ${(preview || sec.state !== 'open') && html`disabled`}>${done ? 'أكملته ✓' : 'أكملت الدرس'}</button></div>
+        </div>`;
+      })}`}
+    </details>`;
+}
+
+function lectureView(student, lec, preview) {
+  const given = student.answers[lec.id];
+  const status = !lec.questions.length ? '' : given ? pill('open', 'أجبت ✓') : lec.open ? pill('pending', `${lec.questions.length} أسئلة`) : pill('locked', 'انتهى وقت الإجابة');
+  return html`
+    <details class="q-block" id="lec_${lec.id}">
+      <summary><span class="grow">${lec.title}${lec.date && html`<br><small class="muted">${formatDate(lec.date, lec.time)}</small>`}</span>${status}</summary>
+      ${lectureCard(lec)}
+      ${lec.file && html`<div class="actions">${fileButton(lec.file)}</div>`}
+      ${lec.questions.map((q, i) => given ? answeredView(student, lec, q, i) : lec.open && questionView(lec, q, i))}
+      ${!given && lec.open && lec.questions.length > 0 && html`<div class="actions">${button('submit-answers', 'إرسال الإجابات', { id: lec.id, disabled: preview })}
+        <small class="muted">تُرسل مرة واحدة ولا يمكن تعديلها.</small></div>`}
+    </details>`;
+}
+
+function questionView(lec, q, i) {
+  const path = `answers.${lec.id}.${q.id}`;
+  if (q.type === 'essay') return area(path, `${i + 1}. ${q.text}`, { rows: 5, max: 5000, placeholder: 'اكتب إجابتك هنا' });
+  return html`<fieldset class="question"><legend>${i + 1}. ${q.text}</legend>${q.options.map((opt, o) => html`
+    <label class="option"><input type="radio" name="${path}" id="${path}.${o}" value="${o}" data-bind="${path}" ${getPath(path) === o && html`checked`}> <span>${opt}</span></label>`)}</fieldset>`;
+}
+
+function answeredView(student, lec, q, i) {
+  const score = questionScore(student, app.keys, lec, q);
+  const correct = app.keys[lec.id]?.[q.id];
+  const mine = student.answers[lec.id]?.[q.id];
+  return html`<div class="question"><strong>${i + 1}. ${q.text}</strong>${q.type === 'essay'
+    ? html`<p class="notice">${score === null ? 'وصلت إجابتك، وتظهر الدرجة بعد التصحيح.' : html`درجتك: <strong>${score}%</strong>`}</p>`
+    : html`<p>إجابتك: ${q.options[mine]} ${score === null ? '' : score ? pill('open', 'صحيحة') : pill('pending', 'غير صحيحة')}</p>
+      ${score === 0 && html`<p class="accent">الصحيح: ${q.options[correct]}</p>`}`}</div>`;
+}

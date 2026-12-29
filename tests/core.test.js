@@ -1,69 +1,89 @@
-// التشغيل: node --test tests/*.test.js
-'use strict';
-const test = require('node:test');
-const assert = require('node:assert/strict');
-const Core = require('../assets/core.js');
-const { defaultState } = require('../assets/data.js');
-const fresh = () => structuredClone(defaultState);
+// التشغيل: npm test
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as Core from '../assets/core.js';
+import { defaultPlan } from '../assets/defaults.js';
+
+const lecture = (over = {}) => ({
+  id: 'L', sectionId: '1', title: 'محاضرة', date: '2027-01-11', time: '', sheikhName: 'ش', published: true, by: 'sheikh@x.com', rev: 1,
+  questions: [
+    { id: 'q1', type: 'mcq', text: 'س', options: ['أ', 'ب'], correctIndex: 1 },
+    { id: 'q2', type: 'essay', text: 'س', modelAnswer: 'SECRET_MODEL' }
+  ], ...over
+});
+const student = (over = {}) => ({ id: 's', name: 'زيد', active: true, answers: {}, essays: {}, lessons: {}, grades: {}, ...over });
+const plan = () => structuredClone(defaultPlan);
+const keys = { L: { q1: 1 } };
 
 test('القوالب تهرّب مدخلات المستخدم', () => {
   const out = String(Core.html`<p title="${'"x'}">${'<img src=x onerror=1>'}</p>${[Core.html`<b>${'&'}</b>`]}`);
   assert.equal(out, '<p title="&quot;x">&lt;img src=x onerror=1&gt;</p><b>&amp;</b>');
 });
 
-test('حساب النسبة يطابق المعادلة الموثقة', () => {
-  const m = Core.studentMetrics(fresh(), 'st-1');
-  // القسم 1: 96×70% + 75×30% = 89.7، القسم 2: 50×30% = 15
-  assert.deepEqual(m.breakdown.slice(0, 2).map(b => b.sectionTotalPct), [89.7, 15]);
-  assert.equal(m.overallPct, 20.9);
+test('الروابط: https فقط', () => {
+  assert.equal(Core.safeUrl('javascript:alert(1)'), '');
+  assert.equal(Core.safeUrl('http://a.com'), '');
+  assert.equal(Core.safeUrl(' https://a.com/x '), 'https://a.com/x');
 });
 
-test('الدرجة غير المعتمدة لا تُحتسب', () => {
-  const s = fresh();
-  s.submissions.find(x => x.id === 'sub-2').adminApproved = false;
-  assert.equal(Core.studentMetrics(s, 'st-1').breakdown[0].inPersonPct, 50);
+test('المنشور للطلاب لا يحوي الإجابات ولا إيميل الشيخ ولا الأقسام المخفية', () => {
+  const p = plan();
+  p.sections[1].state = 'hidden';
+  const program = Core.buildProgram(p, [lecture(), lecture({ id: 'draft', published: false }), lecture({ id: 'soon', sectionId: '3' })]);
+  const text = JSON.stringify(program);
+  assert.doesNotMatch(text, /correctIndex|modelAnswer|sheikh@x\.com|SECRET_MODEL/);
+  assert.deepEqual(Object.keys(program.lectures), ['L']);
+  assert.deepEqual(program.lectures.L.mcqIds, ['q1']);
+  assert.equal(program.sections.length, 4);
+  assert.ok(!text.includes(p.sections[1].title));
+  assert.deepEqual(program.sections.find(s => s.id === '3').lessons, []); // «قريباً» عنوان فقط
 });
 
-test('النسبة العامة لا تتجاوز 100% مهما كان مجموع الأوزان', () => {
-  const s = fresh();
-  s.lectures = [];
-  s.sections.forEach(x => { x.programWeight = 100; x.inPersonWeight = 0; x.onlineWeight = 100; });
-  s.students[0].onlineCompleted = s.sections.flatMap(x => x.onlineLessons.map(l => l.id));
-  assert.equal(Core.studentMetrics(s, 'st-1').overallPct, 100);
+test('حساب النسبة: 70% حضوري و30% أونلاين', () => {
+  const program = Core.buildProgram(plan(), [lecture()]);
+  const st = student({ answers: { L: { q1: 1 } }, grades: { q2: 50 }, lessons: { 'on-1-1': true, 'on-1-2': true } });
+  const m = Core.studentMetrics(program, keys, st);
+  // حضوري (100+50)/2=75، أونلاين 2/4=50، القسم 75×70%+50×30%=67.5، العام 67.5×20%=13.5
+  assert.deepEqual(m.breakdown[0], { sectionId: '1', inPersonPct: 75, onlinePct: 50, sectionTotalPct: 67.5 });
+  assert.equal(m.overallPct, 13.5);
 });
 
-test('المتساوون يأخذون المركز نفسه', () => {
-  const s = fresh();
-  s.submissions = [];
-  s.students.forEach(x => { x.onlineCompleted = []; });
-  assert.deepEqual(Core.rankStudents(s).map(x => x.rank), [1, 1, 1, 1]);
+test('إجابة خاطئة أو نص غير معتمد لا يمنحان درجة', () => {
+  const program = Core.buildProgram(plan(), [lecture()]);
+  const m = Core.studentMetrics(program, keys, student({ answers: { L: { q1: 0 } }, essays: { q2: 'e' } }));
+  assert.equal(m.breakdown[0].inPersonPct, 0);
+});
+
+test('الصدارة: المتساوون بالمركز نفسه، والموقوف لا يظهر', () => {
+  const program = Core.buildProgram(plan(), []);
+  const list = [student({ id: 'a' }), student({ id: 'b' }), student({ id: 'c', active: false }), student({ id: 'd', lessons: { 'on-1-1': true } })];
+  assert.deepEqual(Core.rankStudents(program, {}, list).map(s => [s.id, s.rank]), [['d', 1], ['a', 2], ['b', 2]]);
 });
 
 test('الدرجة الفارغة ليست صفراً', () => {
-  assert.equal(Core.parseGrade(''), null);
-  assert.equal(Core.parseGrade('  '), null);
+  for (const v of ['', '  ', '101', '-1', 'abc', null]) assert.equal(Core.parseGrade(v), null);
   assert.equal(Core.parseGrade('0'), 0);
-  assert.equal(Core.parseGrade('101'), null);
-  assert.equal(Core.parseGrade('abc'), null);
 });
 
-test('المحاضرة: الخيارات الفارغة تُحذف ويبقى مؤشر الإجابة صحيحاً', () => {
-  const q = { type: 'mcq', text: 'س', options: ['', 'أ', '', 'ب'], correctIndex: 3 };
-  const base = { sheikhName: 'ش', title: 'ع', sectionId: '1' };
-  const { lecture } = Core.buildLecture({ ...base, questions: [q] });
-  assert.deepEqual(lecture.questions[0].options, ['أ', 'ب']);
-  assert.equal(lecture.questions[0].correctIndex, 1);
-  for (const bad of [{ correctIndex: 0 }, { options: ['', '', '', 'ب'] }, { options: ['ب', 'أ', '', 'ب'] }])
-    assert.ok(Core.buildLecture({ ...base, questions: [{ ...q, ...bad }] }).error);
+test('نموذج المحاضرة: حذف الخيارات الفارغة مع بقاء الإجابة الصحيحة', () => {
+  const q = { ...Core.newQuestion(), text: 'س', options: ['', 'أ', '', 'ب'], correctIndex: 3 };
+  const form = over => ({ ...Core.newLecture('1'), sheikhName: 'ش', title: 'ع', questions: [{ ...q, ...over }] });
+  const built = Core.buildLecture(form()).lecture.questions[0];
+  assert.deepEqual([built.options, built.correctIndex], [['أ', 'ب'], 1]);
+  for (const bad of [{ correctIndex: 0 }, { options: ['', '', '', 'ب'] }, { options: ['ب', 'أ', '', 'ب'] }, { text: ' ' }]) assert.ok(Core.buildLecture(form(bad)).error);
+  const again = Core.buildLecture(Core.lectureToForm(lecture())).lecture; // التعديل يبقي معرّفات الأسئلة
+  assert.deepEqual(again.questions.map(x => x.id), ['q1', 'q2']);
 });
 
-test('البيانات السليمة لا تتغير عند التحميل، والتالفة تُرفض', () => {
-  assert.deepEqual(Core.studentMetrics(Core.normalizeState(fresh()), 'st-1'), Core.studentMetrics(fresh(), 'st-1'));
-  for (const bad of [null, 5, {}, [], { sections: [], lectures: [], students: [], submissions: [] }])
-    assert.equal(Core.normalizeState(bad), null);
-  const s = fresh();
-  s.submissions.push({ studentId: 'ghost', questionId: 'q-1-1' }, null, { ...s.submissions[0], id: 'dup' });
-  assert.equal(Core.normalizeState(s).submissions.length, 5);
+test('التذكير: أقرب موعد، وتقسيم المستلمين دون فقد أحد', () => {
+  const program = Core.buildProgram(plan(), [lecture()]);
+  const [next] = Core.upcomingSessions(program, '2027-01-12');
+  assert.equal(next.id, 'on-1-1');
+  assert.match(Core.reminderText(next, 'https://x/'), /14 يناير/);
+  const emails = Array.from({ length: 700 }, (_, i) => `student.number.${i}@gmail.com`);
+  const links = Core.gmailLinks(emails, 'تذكير', Core.reminderText(next, 'https://x/'));
+  assert.equal(links.reduce((a, l) => a + l.count, 0), 700);
+  assert.ok(links.every(l => l.url.length <= 7000));
 });
 
 test('ملف CSV يعطّل الصيغ', () => {

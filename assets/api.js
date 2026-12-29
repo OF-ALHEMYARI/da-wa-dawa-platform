@@ -1,0 +1,233 @@
+// كل تعامل مع Firebase يمر من هنا.
+import * as fb from './vendor/firebase.js';
+import { firebaseConfig } from './firebase-config.js';
+import { buildKey, buildProgram, uid } from './core.js';
+import { defaultPlan } from './defaults.js';
+
+export const configured = Boolean(firebaseConfig);
+export const ALL_PERMS = ['teach', 'content', 'grades', 'media', 'remind'];
+let auth, db;
+
+export function init() {
+  const app = fb.initializeApp(firebaseConfig);
+  auth = fb.getAuth(app);
+  auth.languageCode = 'ar';
+  db = fb.getFirestore(app);
+  if (firebaseConfig.emulators) { // للاختبار المحلي فقط (tests/)
+    fb.connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+    fb.connectFirestoreEmulator(db, '127.0.0.1', 8080);
+  }
+}
+
+// ==================== الدخول ====================
+export const onUser = callback => fb.onAuthStateChanged(auth, callback);
+export const signOut = () => fb.signOut(auth);
+export function signIn() {
+  if (firebaseConfig.emulators) return fb.signInWithCredential(auth, fb.GoogleAuthProvider.credential(window.testIdToken));
+  const provider = new fb.GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  return fb.signInWithPopup(auth, provider);
+}
+
+// ==================== أدوات ====================
+const ref = path => fb.doc(db, path);
+const denied = error => error.code === 'permission-denied';
+async function get(path) {
+  const snap = await fb.getDoc(ref(path));
+  return snap.exists() ? snap.data() : null;
+}
+const getOrNull = path => get(path).catch(e => { if (denied(e)) return null; throw e; });
+async function list(name) {
+  const snap = await fb.getDocs(fb.collection(db, name));
+  return snap.docs.map(d => ({ ...d.data(), id: d.id }));
+}
+async function commit(fill) {
+  const batch = fb.writeBatch(db);
+  fill({
+    set: (path, data) => batch.set(ref(path), data),
+    update: (path, data) => batch.update(ref(path), data),
+    delete: path => batch.delete(ref(path))
+  });
+  await batch.commit();
+}
+
+// ==================== الجلسة ====================
+export const loadSite = () => get('public/site');
+export const loadProgram = () => get('config/program');
+
+export async function loadSession(user) {
+  const email = user.email.toLowerCase();
+  let [role, student] = await Promise.all([get(`roles/${email}`), get(`students/${user.uid}`)]);
+  if (!role && await claimOwnership(user, email, Boolean(student))) role = await get(`roles/${email}`);
+  const [program, account] = await Promise.all([
+    getOrNull('config/program'),
+    student ? get(`accounts/${user.uid}`) : null
+  ]);
+  return { user, email, role, student: student && { ...student, id: user.uid }, account, program };
+}
+
+// أول دخول للمالك: القواعد وحدها تعرف إيميله، فنجرّب قراءة محصورة به ثم ننشئ البيانات الأولى
+async function claimOwnership(user, email, registered) {
+  const flag = `not_owner_${user.uid}`;
+  if (registered && Date.now() - Number(localStorage.getItem(flag)) < 864e5) return false;
+  try { await fb.getDocs(fb.collection(db, 'roles')); } catch (e) {
+    if (denied(e)) { localStorage.setItem(flag, String(Date.now())); return false; }
+    throw e;
+  }
+  const [site, plan] = await Promise.all([get('public/site'), get('config/plan')]);
+  await commit(b => {
+    b.set(`roles/${email}`, { name: user.displayName || 'المالك', perms: ALL_PERMS, owner: true });
+    if (!site) b.set('public/site', { registrationOpen: true, ads: [], outline: outline(defaultPlan) });
+    if (!plan) {
+      b.set('config/plan', defaultPlan);
+      b.set('config/program', { ...buildProgram(defaultPlan, []), portalOpen: false, whatsappUrl: '', notice: null });
+    }
+  });
+  return true;
+}
+const outline = plan => plan.sections.filter(s => s.state !== 'hidden').map(s => s.title);
+
+// ==================== الطالب ====================
+export async function register(user, name, reminders) {
+  const student = { name, active: true, answers: {}, essays: {}, lessons: {}, grades: {} };
+  await commit(b => {
+    b.set(`students/${user.uid}`, student);
+    b.set(`accounts/${user.uid}`, { email: user.email, reminders, joined: fb.serverTimestamp() });
+  });
+}
+export const setReminders = (userId, reminders) => fb.updateDoc(ref(`accounts/${userId}`), { reminders });
+export const setLesson = (student, lessonId, done) => fb.updateDoc(ref(`students/${student.id}`),
+  { [`lessons.${lessonId}`]: done });
+
+// answers: رقم الخيار للاختيارات، ونص للإجابة النصية
+export async function submitLecture(student, lecture, answers) {
+  const mcq = Object.fromEntries(lecture.mcqIds.map(id => [id, answers[id]]));
+  const essays = Object.fromEntries(lecture.essayIds.map(id => [id, uid('essay')]));
+  await commit(b => {
+    b.update(`students/${student.id}`, {
+      last: lecture.id,
+      [`answers.${lecture.id}`]: mcq,
+      ...Object.fromEntries(Object.entries(essays).map(([q, id]) => [`essays.${q}`, id]))
+    });
+    for (const [questionId, id] of Object.entries(essays)) {
+      b.set(`essays/${id}`, { lectureId: lecture.id, questionId, text: answers[questionId], status: 'pending', score: null });
+    }
+  });
+}
+
+// مفاتيح الإجابة للمحاضرات التي أجاب عنها الطالب، وتُحفظ محلياً لتقليل القراءة
+export async function loadStudentKeys(program, student) {
+  const ids = Object.keys(student.answers).filter(id => program.lectures[id]?.mcqIds.length);
+  return Object.fromEntries(await Promise.all(ids.map(async id => {
+    const cacheKey = `key_${id}_${program.lectures[id].rev}`;
+    const cached = localStorage.getItem(cacheKey);
+    if (cached) return [id, JSON.parse(cached)];
+    const key = (await get(`keys/${id}`))?.answers || {};
+    localStorage.setItem(cacheKey, JSON.stringify(key));
+    return [id, key];
+  })));
+}
+
+// ==================== لوحة الإدارة ====================
+export const loaders = {
+  plan: () => get('config/plan'),
+  lectures: () => list('lectures'),
+  students: () => list('students'),
+  essays: () => list('essays'),
+  accounts: () => list('accounts'),
+  roles: () => list('roles'),
+  ads: async () => (await list('ads')).sort((a, b) => a.order - b.order)
+};
+
+// أي تغيير في المحتوى يبدأ من أحدث نسخة في الخادم، ثم يعيد نشر ما يراه الطلاب في العملية نفسها
+export async function changeContent(change) {
+  const [plan, lectures] = await Promise.all([loaders.plan(), loaders.lectures()]);
+  const writes = [];
+  const next = change(plan, lectures, writes) || lectures;
+  await commit(b => {
+    writes.forEach(([op, ...args]) => b[op](...args));
+    b.set('config/plan', plan);
+    b.update('config/program', buildProgram(plan, next));
+    b.update('public/site', { outline: outline(plan) });
+  });
+  return { plan, lectures: next };
+}
+export const saveSection = section => changeContent(plan => {
+  plan.sections = plan.sections.map(s => (s.id === section.id ? section : s));
+});
+export const setPublished = (id, published) => changeContent((plan, lectures, writes) => {
+  const next = lectures.map(l => (l.id === id ? { ...l, published, rev: (l.rev || 0) + 1 } : l));
+  const lec = next.find(l => l.id === id);
+  writes.push(['set', `lectures/${id}`, lec]);
+  if (published) writes.push(['set', `keys/${id}`, { answers: buildKey(lec) }]);
+  return next;
+});
+export const deleteLecture = id => changeContent((plan, lectures, writes) => {
+  writes.push(['delete', `lectures/${id}`], ['delete', `keys/${id}`]);
+  return lectures.filter(l => l.id !== id);
+});
+// حفظ محاضرة غير منشورة
+export const saveLecture = (lecture, by) => fb.setDoc(ref(`lectures/${lecture.id}`), { ...lecture, by, published: false, rev: lecture.rev || 0 });
+
+export const gradeEssay = (id, score) => fb.updateDoc(ref(`essays/${id}`), { score, status: 'graded' });
+export const returnEssay = id => fb.updateDoc(ref(`essays/${id}`), { status: 'pending' });
+export const approveEssay = (essay, student) => commit(b => {
+  b.update(`essays/${essay.id}`, { status: 'approved' });
+  b.update(`students/${student.id}`, { [`grades.${essay.questionId}`]: essay.score });
+});
+
+export const setNotice = text => fb.updateDoc(ref('config/program'), { notice: text ? { text, at: Date.now() } : null });
+
+// الإعلانات: النص في public/site ليقرأه الزائر مرة واحدة، والصورة في ads
+export const saveAds = (ads, changed = [], deletedId = '') => commit(b => {
+  changed.forEach(({ id, ...data }) => b.set(`ads/${id}`, data));
+  if (deletedId) b.delete(`ads/${deletedId}`);
+  b.update('public/site', {
+    ads: ads.filter(a => a.visible).map(({ id, title, text, link, version, image }) => ({ id, title, text, link, version, hasImage: Boolean(image) }))
+  });
+});
+export async function loadAdImage(ad) {
+  const cacheKey = `ad_${ad.id}_${ad.version}`;
+  const cached = sessionStorage.getItem(cacheKey);
+  if (cached) return cached;
+  const image = (await getOrNull(`ads/${ad.id}`))?.image || '';
+  try { sessionStorage.setItem(cacheKey, image); } catch { /* المساحة ممتلئة: نعرض الصورة بلا حفظ */ }
+  return image;
+}
+
+// ==================== ملفات صفحات الكتاب ====================
+const PART = 900000;
+export async function uploadFile(bytes, name) {
+  const id = uid('file');
+  const parts = Math.ceil(bytes.length / PART);
+  for (let i = 0; i < parts; i++) {
+    await fb.setDoc(ref(`files/${id}/parts/${i}`), { data: fb.Bytes.fromUint8Array(bytes.subarray(i * PART, (i + 1) * PART)) });
+  }
+  const meta = { name, size: bytes.length, parts };
+  await fb.setDoc(ref(`files/${id}`), meta);
+  return { id, ...meta };
+}
+export async function downloadFile(file) {
+  const parts = await Promise.all(Array.from({ length: file.parts }, (_, i) => get(`files/${file.id}/parts/${i}`)));
+  return new Blob(parts.map(p => p.data.toUint8Array()), { type: 'application/pdf' });
+}
+
+// ==================== المالك ====================
+export const saveRole = (email, name, perms) => fb.setDoc(ref(`roles/${email}`), { name, perms });
+export const deleteRole = email => fb.deleteDoc(ref(`roles/${email}`));
+export const setActive = (id, active) => fb.updateDoc(ref(`students/${id}`), { active });
+export const deleteStudent = student => commit(b => {
+  b.delete(`students/${student.id}`);
+  b.delete(`accounts/${student.id}`);
+  Object.values(student.essays).forEach(id => b.delete(`essays/${id}`));
+});
+export const setSettings = ({ registrationOpen, portalOpen, whatsappUrl }) => commit(b => {
+  b.update('public/site', { registrationOpen });
+  b.update('config/program', { portalOpen, whatsappUrl });
+});
+export async function exportAll() {
+  const names = ['students', 'accounts', 'essays', 'lectures', 'keys', 'roles', 'ads'];
+  const [site, plan, program, ...lists] = await Promise.all([
+    get('public/site'), get('config/plan'), get('config/program'), ...names.map(list)]);
+  return { exportedAt: new Date().toISOString(), site, plan, program, ...Object.fromEntries(names.map((n, i) => [n, lists[i]])) };
+}

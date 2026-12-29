@@ -1,0 +1,153 @@
+// التشغيل: npm run test:rules
+import test, { after, before, beforeEach } from 'node:test';
+import { readFileSync } from 'node:fs';
+import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
+import { collection, deleteDoc, doc, getDoc, getDocs, serverTimestamp, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
+
+let env;
+const OWNER = 'owner@test.com';
+const user = (uid, email = `${uid}@test.com`, verified = true) => env.authenticatedContext(uid, { email, email_verified: verified }).firestore();
+const owner = () => user('owner', OWNER);
+const anon = () => env.unauthenticatedContext().firestore();
+const ok = assertSucceeds, no = assertFails;
+const blank = { name: 'زيد', active: true, answers: {}, essays: {}, lessons: {}, grades: {} };
+
+before(async () => {
+  env = await initializeTestEnvironment({ projectId: 'demo-dawa', firestore: {
+    host: '127.0.0.1', port: 8080, rules: readFileSync('firestore.rules', 'utf8').replace("== 'OWNER_EMAIL'", `== '${OWNER}'`) } });
+});
+after(() => env.cleanup());
+beforeEach(async () => {
+  await env.clearFirestore();
+  await env.withSecurityRulesDisabled(async c => {
+    const d = c.firestore();
+    const put = (path, data) => setDoc(doc(d, path), data);
+    const lec = open => ({ open, mcqIds: ['q1'], essayIds: ['q2'], questions: [] });
+    await put('public/site', { registrationOpen: true, ads: [], outline: [] });
+    await put('config/plan', { sections: [] });
+    await put('config/program', { portalOpen: true, sections: [], lectures: { L: lec(true), done: lec(false) }, notice: null, whatsappUrl: '' });
+    await put('keys/L', { answers: { q1: 1 } });
+    await put('lectures/L', { published: true, by: 'teach@test.com' });
+    await put('ads/on', { visible: true }); await put('ads/off', { visible: false });
+    await put('students/s1', blank); await put('accounts/s1', { email: 's1@test.com', reminders: true });
+    await put('students/s2', blank); await put('accounts/s2', { email: 's2@test.com', reminders: true });
+    for (const p of ['teach', 'content', 'grades', 'media', 'remind']) await put(`roles/${p}@test.com`, { name: p, perms: [p] });
+  });
+});
+const submit = (db, uid, { lecture = 'L', answers = { q1: 0 }, essayId = 'e1', extra = {}, essay = {} } = {}) => {
+  const b = writeBatch(db);
+  b.update(doc(db, `students/${uid}`), { last: lecture, [`answers.${lecture}`]: answers, 'essays.q2': essayId, ...extra });
+  b.set(doc(db, `essays/${essayId}`), { lectureId: lecture, questionId: 'q2', text: 'نص', status: 'pending', score: null, ...essay });
+  return b.commit();
+};
+const join = (db, uid, student = {}, account = {}) => {
+  const b = writeBatch(db);
+  b.set(doc(db, `students/${uid}`), { ...blank, ...student });
+  b.set(doc(db, `accounts/${uid}`), { email: `${uid}@test.com`, reminders: true, joined: serverTimestamp(), ...account });
+  return b.commit();
+};
+
+test('الزائر: الواجهة والإعلانات الظاهرة فقط', async () => {
+  const d = anon();
+  await ok(getDoc(doc(d, 'public/site'))); await ok(getDoc(doc(d, 'ads/on')));
+  for (const p of ['ads/off', 'config/program', 'config/plan', 'students/s1', 'accounts/s1', 'lectures/L', 'keys/L', 'files/x']) await no(getDoc(doc(d, p)));
+  await no(setDoc(doc(d, 'public/site'), {}));
+});
+
+test('التسجيل: ببياناته هو فقط، ويتوقف عند إغلاقه', async () => {
+  await ok(join(user('n1'), 'n1'));
+  await no(join(user('n2'), 'n3'));
+  await no(join(user('n2'), 'n2', { grades: { q: 100 } }));
+  await no(join(user('n2'), 'n2', {}, { email: 'fake@test.com' }));
+  await no(join(user('n2', 'n2@test.com', false), 'n2'));
+  await no(setDoc(doc(user('n2'), 'students/n2'), blank)); // بلا حساب
+  await updateDoc(doc(owner(), 'public/site'), { registrationOpen: false });
+  await no(join(user('n2'), 'n2'));
+});
+
+test('الطالب لا يقرأ غيره ولا يمنح نفسه درجة أو صلاحية', async () => {
+  const d = user('s1');
+  await ok(getDoc(doc(d, 'students/s1'))); await ok(getDoc(doc(d, 'config/program')));
+  for (const p of ['students/s2', 'accounts/s2', 'config/plan', 'lectures/L', 'essays/x', 'roles/grades@test.com']) await no(getDoc(doc(d, p)));
+  for (const c of ['students', 'accounts', 'roles', 'essays', 'lectures', 'keys', 'ads']) await no(getDocs(collection(d, c)));
+  await no(updateDoc(doc(d, 'students/s1'), { 'grades.q2': 100 }));
+  await no(updateDoc(doc(d, 'students/s1'), { active: true, name: 'آخر' }));
+  await no(setDoc(doc(d, 'roles/s1@test.com'), { name: 'x', perms: ['content'] }));
+  await no(updateDoc(doc(d, 'config/program'), { portalOpen: false }));
+  await ok(updateDoc(doc(d, 'students/s1'), { 'lessons.on-1': true }));
+  await ok(updateDoc(doc(d, 'accounts/s1'), { reminders: false }));
+  await no(updateDoc(doc(d, 'accounts/s1'), { email: 'z@test.com' }));
+});
+
+test('الإجابات: مرة واحدة، والمفتاح بعدها فقط', async () => {
+  const d = user('s1');
+  await no(getDoc(doc(d, 'keys/L')));
+  await no(submit(d, 's1', { lecture: 'done' }));
+  await no(submit(d, 's1', { lecture: 'ghost' }));
+  await no(submit(d, 's1', { answers: {} }));
+  await no(submit(d, 's1', { answers: { q1: 0, qx: 1 } }));
+  await no(submit(d, 's1', { extra: { 'grades.q2': 100 } }));
+  await no(submit(d, 's1', { essay: { status: 'approved', score: 100 } }));
+  await no(submit(d, 's1', { essay: { student: 's1' } })); // لا تُكتب هوية الطالب في الإجابة
+  await no(submit(d, 's2'));
+  await ok(submit(d, 's1'));
+  await ok(getDoc(doc(d, 'keys/L')));
+  await no(submit(d, 's1', { answers: { q1: 1 }, essayId: 'e2' }));
+  await no(updateDoc(doc(d, 'students/s1'), { 'answers.L.q1': 1, last: 'L' }));
+  await no(setDoc(doc(d, 'essays/e9'), { lectureId: 'L', questionId: 'q2', text: 'x', status: 'pending', score: null }));
+  await no(updateDoc(doc(d, 'essays/e1'), { score: 100 }));
+});
+
+test('إخفاء صفحة الطلاب والإيقاف يمنعان فعلاً', async () => {
+  await ok(updateDoc(doc(owner(), 'config/program'), { portalOpen: false }));
+  await no(getDoc(doc(user('s1'), 'config/program')));
+  await no(submit(user('s1'), 's1'));
+  await ok(getDoc(doc(user('t', 'teach@test.com'), 'config/program')));
+  await ok(updateDoc(doc(owner(), 'config/program'), { portalOpen: true }));
+  await ok(updateDoc(doc(owner(), 'students/s1'), { active: false }));
+  await no(submit(user('s1'), 's1'));
+});
+
+test('الشيخ: يصحح بلا أسماء ولا ينشر', async () => {
+  const d = user('t', 'teach@test.com');
+  await submit(user('s1'), 's1');
+  await ok(getDocs(collection(d, 'essays')));
+  await no(getDocs(collection(d, 'students'))); await no(getDoc(doc(d, 'students/s1'))); await no(getDocs(collection(d, 'accounts')));
+  await no(updateDoc(doc(d, 'essays/e1'), { score: 101, status: 'graded' }));
+  await no(updateDoc(doc(d, 'essays/e1'), { score: 90, status: 'approved' }));
+  await ok(updateDoc(doc(d, 'essays/e1'), { score: 90, status: 'graded' }));
+  await ok(setDoc(doc(d, 'lectures/new'), { published: false, by: 'teach@test.com' }));
+  await no(setDoc(doc(d, 'lectures/new2'), { published: true, by: 'teach@test.com' }));
+  await no(setDoc(doc(d, 'lectures/L'), { published: false, by: 'teach@test.com' }));
+  await no(updateDoc(doc(d, 'config/program'), { lectures: {} }));
+});
+
+test('كل صلاحية محصورة في عملها، ولا أحد غير المالك يقرأ الحسابات أو يمنح صلاحيات', async () => {
+  const as = p => user(p, `${p}@test.com`);
+  for (const p of ['teach', 'content', 'grades', 'media', 'remind']) {
+    await no(getDocs(collection(as(p), 'accounts'))); await no(getDoc(doc(as(p), 'accounts/s1')));
+    await no(getDocs(collection(as(p), 'roles')));
+    await no(setDoc(doc(as(p), `roles/${p}@test.com`), { name: p, perms: ['content', 'grades'] }));
+    await no(updateDoc(doc(as(p), 'config/program'), { portalOpen: false }));
+    await no(updateDoc(doc(as(p), 'public/site'), { registrationOpen: false }));
+    await no(deleteDoc(doc(as(p), 'students/s1')));
+  }
+  const ad = { title: 'ع', text: '', link: '', image: '', visible: true, order: 1, version: 1 };
+  await ok(setDoc(doc(as('media'), 'ads/n'), ad)); await ok(updateDoc(doc(as('media'), 'public/site'), { ads: [{ id: 'n' }] }));
+  await no(setDoc(doc(as('media'), 'ads/n'), { ...ad, link: 'javascript:alert(1)' }));
+  await no(setDoc(doc(as('grades'), 'ads/n2'), ad)); await no(updateDoc(doc(as('media'), 'config/program'), { notice: { text: 'x' } }));
+  await ok(updateDoc(doc(as('remind'), 'config/program'), { notice: { text: 'x', at: 1 } })); await ok(updateDoc(doc(as('remind'), 'config/program'), { notice: null }));
+  await ok(updateDoc(doc(as('grades'), 'students/s1'), { 'grades.q2': 80 })); await no(updateDoc(doc(as('grades'), 'students/s1'), { 'answers.L': {} }));
+  await ok(updateDoc(doc(as('content'), 'config/program'), { sections: [], lectures: {} })); await ok(setDoc(doc(as('content'), 'keys/L'), { answers: {} }));
+  await no(getDocs(collection(as('content'), 'students')));
+});
+
+test('المالك: كل شيء، ولا يُصنع مالك آخر', async () => {
+  const d = owner();
+  for (const c of ['students', 'accounts', 'essays', 'lectures', 'keys', 'roles', 'ads', 'files']) await ok(getDocs(collection(d, c)));
+  await ok(setDoc(doc(d, `roles/${OWNER}`), { name: 'م', perms: ['teach', 'content', 'grades', 'media', 'remind'], owner: true }));
+  await no(setDoc(doc(d, 'roles/a@test.com'), { name: 'م', perms: [], owner: true }));
+  await no(setDoc(doc(d, 'roles/A@test.com'), { name: 'م', perms: [] }));
+  await ok(setDoc(doc(d, 'roles/a@test.com'), { name: 'م', perms: ['media'] }));
+  await no(getDocs(collection(user('fake', OWNER, false), 'accounts'))); // إيميل غير موثق
+});
