@@ -3,7 +3,7 @@ import { formatDate, hasContent, html, questionScore, sectionLectures, studentMe
 import { configured } from './api.js';
 import { defaultOutline } from './defaults.js';
 import { bookView } from './book.js';
-import { app, area, button, check, fileButton, getPath, input, lectureCard, linkButton, muted, pill, stat } from './ui.js';
+import { app, area, button, check, fileButton, getPath, input, lectureCard, linkButton, muted, pill, stat, texts } from './ui.js';
 
 const GOOGLE = html`<svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.7 1.2 9.2 3.6l6.9-6.9A23.9 23.9 0 0 0 24 0 24 24 0 0 0 2.6 13.2l8 6.2C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M47 24.6c0-1.6-.2-3.1-.4-4.6H24v9h12.9a11 11 0 0 1-4.8 7.2l7.7 6A23.8 23.8 0 0 0 47 24.6z"/><path fill="#FBBC05" d="M10.5 28.6a14.5 14.5 0 0 1 0-9.2l-8-6.2a24 24 0 0 0 0 21.6l8-6.2z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.2 1.5-5 2.3-8.2 2.3-6.3 0-11.6-4.2-13.5-9.9l-8 6.2A24 24 0 0 0 24 48z"/></svg>`;
 
@@ -19,21 +19,23 @@ export function adsView() {
     </section>`;
 }
 
-export function landingView() {
+// preview: معاينة المالك قبل الحفظ
+export function heroView(site, preview = false) {
+  const t = texts(site);
   return html`
-    <section class="hero">
+    <section class="hero ${site?.hideBook ? 'hero-single' : ''}">
       <div class="hero-text">
-        <p class="verse">﴿وَعَجِلْتُ إِلَيْكَ رَبِّ لِتَرْضَىٰ﴾</p>
-        <h2 class="hero-title">رحلة مع كتاب «الداء والدواء»</h2>
-        <p>محاضرات حضورية ودروس أونلاين مع كتاب الإمام ابن القيم، من 11 يناير حتى 20 رمضان. سجّل بحساب Google لتتابع دروسك وإنجازك.</p>
+        ${t.verse && html`<p class="verse">${t.verse}</p>`}
+        ${t.heading && html`<h2 class="hero-title">${t.heading}</h2>`}
+        ${t.intro && html`<p class="pre">${t.intro}</p>`}
         ${configured
-          ? html`<button type="button" class="btn btn-google" data-action="sign-in">${GOOGLE} الدخول بحساب Google</button>`
+          ? html`<button type="button" class="btn btn-google" data-action="sign-in" ${preview && html`disabled`}>${GOOGLE} الدخول بحساب Google</button>`
           : html`<p class="notice">يُفتح التسجيل قريباً.</p>`}
       </div>
-      ${bookView(app.site?.outline || defaultOutline)}
-    </section>
-    ${adsView()}`;
+      ${!site?.hideBook && bookView(site?.outline || defaultOutline, t)}
+    </section>`;
 }
+export const landingView = () => html`${heroView(app.site)}${adsView()}`;
 
 export function registerView() {
   if (!app.site?.registrationOpen) {

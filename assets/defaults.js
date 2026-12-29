@@ -29,4 +29,20 @@ export const defaultPlan = {
     ])
   ]
 };
+// نصوص الواجهة الأولى. يغيّرها المالك من تبويب «الواجهة»، والحقل الذي يتركه فارغاً لا يظهر.
+export const defaultTexts = {
+  title: 'منصة «وعجلت إليك رب لترضى»',
+  subtitle: 'سكاريا • برنامج «الداء والدواء» (11 يناير – 20 رمضان)',
+  verse: '﴿وَعَجِلْتُ إِلَيْكَ رَبِّ لِتَرْضَىٰ﴾',
+  heading: 'رحلة مع كتاب «الداء والدواء»',
+  intro: 'محاضرات حضورية ودروس أونلاين مع كتاب الإمام ابن القيم، من 11 يناير حتى 20 رمضان. سجّل بحساب Google لتتابع دروسك وإنجازك.',
+  bookTitle: 'الداء والدواء',
+  bookAuthor: 'الإمام ابن قيّم الجوزية',
+  bookPlace: 'سكاريا',
+  bookQuote: '«ما أنزل الله داءً إلا أنزل له شفاءً»',
+  bookQuoteSource: 'رواه البخاري',
+  period: 'من 11 يناير حتى 20 رمضان'
+};
+export const DEFAULT_LOGO = 'assets/logo.jpg';
+export const newSection = id => section(id, 'قسم جديد', 'hidden', []);
 export const defaultOutline = defaultPlan.sections.map(s => s.title);

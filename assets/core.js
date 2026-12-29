@@ -38,6 +38,10 @@ export function parseGrade(value) {
   return Number.isFinite(n) && n >= 0 && n <= 100 ? n : null;
 }
 
+// للبحث: توحيد الهمزات والتاء المربوطة والألف المقصورة وحذف التشكيل
+export const searchKey = value => trim(value).toLowerCase().replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+  .replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ');
+
 export function normalizeEmail(value) {
   const email = trim(value).toLowerCase();
   return /^[^\s@/]+@[^\s@/]+\.[^\s@/]+$/.test(email) ? email : '';
@@ -151,11 +155,11 @@ export function upcomingSessions(program, today) {
   return [...lessons, ...lectures].filter(x => x.date && x.date >= today)
     .sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
 }
-export function reminderText(session, siteUrl) {
+export function reminderText(session, siteUrl, name) {
   if (!session) return '';
   return [
     'السلام عليكم ورحمة الله وبركاته',
-    `تذكير ببرنامج «الداء والدواء»: ${session.kind === 'online' ? 'الدرس الأونلاين' : 'المحاضرة الحضورية'}`,
+    `تذكير ببرنامج «${name}»: ${session.kind === 'online' ? 'الدرس الأونلاين' : 'المحاضرة الحضورية'}`,
     `📖 ${session.title}`,
     session.sheikhName && `🎙️ ${session.sheikhName}`,
     `🗓️ ${formatDate(session.date, session.time)}`,
