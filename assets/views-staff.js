@@ -1,8 +1,8 @@
 // لوحة الإدارة. كل شخص يرى الصفحات التي مُنح صلاحيتها، والقواعد في firestore.rules تفرض ذلك.
 import { activitySummary, CRITERIA, dayDate, dayNumber, formatDate, formatLast, formatMinutes, formatTime, gmailLinks, hasContent, html, rankContest, rankStudents, reminderText, searchKey, studentMetrics, trackOf, TRACKS, upcomingSessions, whatsappLink } from './core.js';
 import { DEFAULT_LOGO } from './defaults.js';
-import { heroView, studentView } from './views-public.js';
-import { app, area, button, can, check, fileButton, icon, input, isOwner, isStaff, lectureCard, muted, pill, select, siteUrl, stat, texts, today, ui } from './ui.js';
+import { heroView, studentView, topicsView } from './views-public.js';
+import { app, area, button, can, check, fileButton, filePicker, icon, input, isOwner, isStaff, lectureCard, muted, pill, select, siteUrl, stat, texts, today, ui } from './ui.js';
 
 export const PERMS = [
   ['content', 'المحتوى', 'المحاضرات الحضورية والدروس الأونلاين والأقسام وصفحات الكتاب: إضافة وتعديل ونشر وإخفاء'],
@@ -239,7 +239,7 @@ function sectionEditor({ id, title, state, programWeight, inPersonWeight }, inde
 function fileField(path, file) {
   return html`<div class="file-field"><strong>صفحات الكتاب</strong>
     ${file ? html`<div class="actions">${fileButton(file)}${button('remove-file', 'إزالة الملف', { id: path, kind: 'outline', small: true })}</div>` : html`
-      <div class="grid-weights"><div class="field"><label for="${path}.pdf">ملف PDF</label><input type="file" id="${path}.pdf" accept="application/pdf"></div>
+      <div class="grid-weights">${filePicker(`${path}.pdf`, 'ملف PDF', 'application/pdf')}
         <div class="field"><label for="${path}.from">من صفحة</label><input type="number" min="1" id="${path}.from"></div>
         <div class="field"><label for="${path}.to">إلى صفحة</label><input type="number" min="1" id="${path}.to"></div></div>
       <div class="actions">${button('upload-file', 'رفع الصفحات', { id: path, kind: 'outline', small: true })}<small class="muted">أرقام الصفحات بحسب ترتيبها في ملف PDF. اتركها فارغة لرفع الملف كاملاً، والحد 5 م.ب.</small></div>`}
@@ -333,7 +333,7 @@ function adsTabView() {
       ${input('ad.title', 'العنوان (مطلوب)', { max: 120 })}
       ${area('ad.text', 'النص', { max: 600 })}
       ${input('ad.link', 'رابط (اختياري)', { type: 'url', placeholder: 'https://', max: 500 })}
-      <div class="field"><label for="adImage">الصورة</label><input type="file" id="adImage" accept="image/*" data-change="ad-image"></div>
+      ${filePicker('adImage', 'الصورة', 'image/*', 'ad-image')}
       ${ad.image && html`<img class="ad-preview" src="${ad.image}" alt="معاينة الصورة"><div>${button('remove-ad-image', 'إزالة الصورة', { kind: 'outline', small: true })}</div>`}
       <div class="actions">${button('save-ad', ad.id ? 'حفظ التعديل' : 'نشر الإعلان')}${button('cancel-ad', 'إلغاء', { kind: 'outline' })}</div>
     </section>`}
@@ -492,16 +492,16 @@ function frontView() {
       ${muted('الحقل الذي تتركه فارغاً لا يظهر في الموقع. لا يتغير شيء عند الزوار قبل الحفظ.')}
       <h3>أعلى الموقع</h3>
       ${input('front.title', 'اسم المنصة', { max: 80 })}${input('front.subtitle', 'السطر تحت الاسم', { max: 120 })}
-      <div class="logo-row"><img class="brand-logo" src="${ui.front.logo || DEFAULT_LOGO}" alt="الشعار الحالي"><div class="field grow"><label for="logoFile">تغيير الشعار</label><input type="file" id="logoFile" accept="image/*" data-change="logo"></div></div>
+      <div class="logo-row"><img class="brand-logo" src="${ui.front.logo || DEFAULT_LOGO}" alt="الشعار الحالي">${filePicker('logoFile', 'تغيير الشعار', 'image/*', 'logo')}</div>
       ${custom && html`<div class="actions">${button('reset-logo', 'استعادة الشعار الأصلي', { kind: 'outline', small: true })}</div>`}
       <h3>الصفحة الرئيسية</h3>
-      ${input('front.verse', 'الآية', { max: 200 })}${input('front.heading', 'العنوان الكبير', { max: 100 })}${area('front.intro', 'النص التعريفي', { max: 600 })}
+      ${input('front.verse', 'الآية', { max: 200 })}${input('front.heading', 'العنوان الكبير', { max: 100 })}${area('front.intro', 'النص التعريفي', { max: 600 })}${input('front.topics', 'عنوان قائمة الأقسام (اتركه فارغاً لإخفائها)', { max: 60 })}
       <h3>الكتاب ثلاثي الأبعاد</h3>
       ${check('front.showBook', 'إظهار الكتاب في الصفحة الرئيسية')}
       <div class="grid-2">${input('front.bookTitle', 'اسم الكتاب (ويظهر في رسائل التذكير)', { max: 40 })}${input('front.bookAuthor', 'المؤلف', { max: 60 })}
         ${input('front.bookPlace', 'السطر أسفل الغلاف', { max: 60 })}${input('front.period', 'مدة البرنامج', { max: 60 })}
         ${input('front.bookQuote', 'الاقتباس في أول صفحة', { max: 160 })}${input('front.bookQuoteSource', 'مصدر الاقتباس', { max: 60 })}</div>
-      ${muted('عناوين الأقسام داخل الكتاب تتغير من «المحتوى» ثم «الأقسام».')}
+      ${muted('عناوين الأقسام في القائمة وداخل الكتاب تتغير من «المحتوى» ثم «الأقسام».')}
       <div class="actions">${button('save-front', 'حفظ ونشر')}${button('cancel-front', 'تراجع عن التغييرات', { kind: 'outline' })}</div>
     </section>
     <section class="card"><h2>المعاينة قبل الحفظ</h2><div id="frontPreview">${frontPreview()}</div></section>`;
@@ -513,7 +513,7 @@ export function frontDraft() {
 function frontPreview() {
   const draft = frontDraft();
   return html`<div class="preview-brand"><img class="brand-logo" src="${draft.logo || DEFAULT_LOGO}" alt=""><div><strong>${draft.texts.title}</strong><br><small>${draft.texts.subtitle}</small></div></div>
-    ${heroView({ ...app.site, ...draft }, true)}`;
+    ${heroView({ ...app.site, ...draft }, true)}${topicsView({ ...app.site, ...draft })}`;
 }
 
 function settingsView() {

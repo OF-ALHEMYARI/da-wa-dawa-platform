@@ -4,6 +4,8 @@ HTML وCSS وJavaScript ‏(ES modules) بلا خطوة بناء. الخادم �
 
 ## الملفات
 - `assets/core.js`: منطق خالص: القوالب الآمنة، النسب، النشر، التذكير، التصدير.
+- `assets/boot.js`: يفتح `app.js`. وإن وجد المتصفح يحتفظ بملفات قديمة بعد تحديث، جلبها من جديد مرة واحدة.
+- `404.html`: صفحة الرابط الخاطئ. `assets/share.jpg` و`assets/icon-180.png`: صورة معاينة الرابط وأيقونة الجوال، وترسمهما `tests/make-images.js`.
 - `assets/api.js`: كل تعامل مع Firebase.
 - `assets/views-public.js` و`assets/views-staff.js`: الشاشات. `assets/app.js`: الأحداث والإجراءات. `assets/ui.js`: الحالة والعناصر المشتركة. `assets/book.js`: الكتاب ثلاثي الأبعاد.
 - `firestore.rules`: الحماية الفعلية. الواجهة تخفي ما لا يُسمح به فقط.
