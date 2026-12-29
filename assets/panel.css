@@ -150,6 +150,7 @@
 .has-record #scrim { opacity: 1; visibility: visible; transition: opacity .3s; }
 .has-window .dash { transform: scale(.965); opacity: .35; }
 .has-window, .has-record { overflow: hidden; }
+.panel #nav, .win-body { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .win-head { display: flex; align-items: center; gap: 14px; padding: 16px 20px; background: var(--surface); box-shadow: 0 1px 0 var(--line); z-index: 1; }
 .win-head h2 { margin: 0; font-size: 1.22rem; line-height: 1.45; overflow-wrap: anywhere; }
 .win-head p { margin: 0; color: var(--muted); font-size: .87rem; overflow-wrap: anywhere; }
