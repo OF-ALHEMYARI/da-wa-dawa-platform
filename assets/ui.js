@@ -10,7 +10,7 @@ export const ui = { tab: '', preview: false, register: { name: '', reminders: tr
   person: null, grades: {}, remind: { session: '', text: null }, settings: null, front: null, accountSearch: '' };
 
 export const isOwner = () => Boolean(app.session?.role?.owner);
-export const can = perm => Boolean(app.session?.role?.perms.includes(perm));
+export const can = perm => isOwner() || Boolean(app.session?.role?.perms.some(p => p === perm || p === 'admin'));
 export const isStaff = () => Boolean(app.session?.role);
 export const siteUrl = () => location.origin + location.pathname;
 export const texts = (site = app.site) => ({ ...defaultTexts, ...site?.texts });
@@ -35,8 +35,8 @@ export const select = (path, label, options, render = false) => html`
   <div class="field"><label for="${path}">${label}</label>
     <select id="${path}" data-bind="${path}" ${render && html`data-render`}>${options.map(([v, text]) => html`
       <option value="${v}" ${v === getPath(path) && html`selected`}>${text}</option>`)}</select></div>`;
-export const check = (path, label, hint = '') => html`
-  <label class="option"><input type="checkbox" id="${path}" data-bind="${path}" ${getPath(path) && html`checked`}>
+export const check = (path, label, hint = '', render = false) => html`
+  <label class="option"><input type="checkbox" id="${path}" data-bind="${path}" ${render && html`data-render`} ${getPath(path) && html`checked`}>
     <span>${label}${hint && html`<small class="muted block">${hint}</small>`}</span></label>`;
 
 export const button = (action, label, { id = '', kind = '', small = false, disabled = false, extra = '' } = {}) => html`

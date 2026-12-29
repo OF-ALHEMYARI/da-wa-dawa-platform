@@ -225,14 +225,40 @@ try {
   await owner.act('toggle-student'); await owner.toast('أُوقف'); await student.page.reload(); await student.sees('حسابك موقوف');
   await owner.act('delete-student'); await owner.toast('حُذف الحساب');
 
+  // صلاحيات كاملة: يضيف أشخاصاً بطلب ينتظر المالك، ولا يرى الحسابات ولا يزيل أحداً
+  await owner.tab('people'); await owner.fill('person.name', 'المساعد'); await owner.fill('person.email', 'helper@test.com');
+  await owner.page.check('[id="person.perms.admin"]'); assert.equal(await owner.page.locator('[id="person.perms.teach"]').count(), 0);
+  await owner.act('save-person'); await owner.toast('حُفظت الصلاحيات'); await owner.sees('helper@test.com'); await owner.tab('grades');
+  const helper = await person('hp', 'helper@test.com', 'مساعد'); await helper.login(); await helper.sees('لوحة الصدارة');
+  const helperTabs = await helper.page.locator('#nav button').allInnerTexts(); assert.equal(helperTabs.length, 11); assert(!helperTabs.includes('الحسابات'));
+  await helper.tab('settings'); await helper.act('save-settings'); await helper.toast('حُفظت الإعدادات');
+  await helper.tab('front'); await helper.act('save-front'); await helper.toast('حُفظت الواجهة');
+  const ask = async (name, email) => { await helper.tab('people'); await helper.fill('person.name', name); await helper.fill('person.email', email); await helper.page.check('[id="person.perms.teach"]');
+    await helper.act('save-person'); await helper.toast('وصل الطلب إلى المالك'); await helper.sees(email); };
+  await ask(`شيخ جديد ${XSS}`, 'New@test.com'.toLowerCase()); await helper.sees('ينتظر موافقة المالك'); assert.equal(await helper.page.locator('[data-action="delete-person"]').count(), 0); await helper.shot('people-helper');
+  const added2 = await person('nw', 'new@test.com', 'جديد'); await added2.login(); await added2.sees('خطوة واحدة');
+  // يصل الإشعار والمالك في تبويب آخر وبلا تحديث للصفحة
+  await owner.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await owner.page.waitForSelector('#alerts [data-action="review-requests"]'); assert((await owner.page.title()).startsWith('(1)')); await owner.sees('لوحة الصدارة'); await owner.shot('request-alert');
+  await owner.act('review-requests'); await owner.sees('طلبات تنتظر موافقتك (1)'); await owner.sees('المساعد'); await owner.shot('request-review');
+  await owner.act('approve-request'); await owner.toast('تمت الموافقة'); await owner.sees('أضافه المساعد'); assert(!(await owner.page.title()).startsWith('('));
+  await added2.page.reload(); await added2.sees('محاضراتي');
+  await ask('شخص آخر', 'other@test.com'); await owner.page.reload(); await owner.page.waitForSelector('#alerts [data-action="review-requests"]');
+  await owner.act('review-requests'); await owner.act('reject-request'); await owner.toast('رُفض الطلب'); assert(!(await owner.text()).includes('other@test.com'));
+  await helper.act('refresh'); await helper.sees('لم يوافق المالك'); await helper.sees('وافق المالك');
+  await owner.act('delete-person', 'new@test.com'); await owner.toast('أُزيلت'); await added2.page.reload(); await added2.sees('خطوة واحدة');
+
   // الشاشات على الجوال وبالوضع الفاتح
   await owner.page.setViewportSize(phone);
   for (const t of ['grades', 'inperson', 'online', 'sections', 'essays', 'ads', 'remind', 'people', 'accounts', 'front', 'settings', 'student']) { await owner.tab(t); await owner.shot(`phone-${t}`); }
+  // إعادة العرض لا تقفز بالصفحة إلى أعلى على الجوال
+  await owner.tab('online'); await owner.page.click('#online_1 > summary'); await owner.page.locator('[data-action="add-lesson"][data-id="1"]').scrollIntoViewIfNeeded();
+  const before = await owner.page.evaluate(() => scrollY); await owner.act('add-lesson', '1'); assert(before > 300 && await owner.page.evaluate(() => scrollY) >= before - 50);
   await owner.act('toggle-theme'); await owner.tab('student'); await owner.shot('phone-student-light');
   await guest.page.setViewportSize({ width: 1200, height: 800 }); await guest.page.reload(); await guest.sees('الدخول'); await guest.shot('landing-desktop');
   await guest.act('book', '1'); await guest.act('book', '1'); await guest.page.waitForTimeout(1000); await guest.shot('landing-desktop-open');
 
-  for (const p of [guest, owner, student, sheikh, admin, media]) assert.equal(await p.page.evaluate(() => window.PWN), undefined, 'XSS');
+  for (const p of [guest, owner, student, sheikh, admin, media, helper, added2]) assert.equal(await p.page.evaluate(() => window.PWN), undefined, 'XSS');
   assert.deepEqual(problems, []);
   console.log('E2E OK');
 } catch (e) {

@@ -1,10 +1,10 @@
 // التشغيل: العرض، الأحداث، والإجراءات.
 import * as api from './api.js';
 import { buildLecture, gradesCsv, html, lectureToForm, newLecture, newQuestion, clampPct, normalizeEmail, parseGrade, reminderText, safeUrl, upcomingSessions } from './core.js';
-import { $, app, can, getPath, isStaff, saveAs, setPath, siteUrl, texts, toast, today, ui } from './ui.js';
+import { $, app, can, getPath, isOwner, isStaff, saveAs, setPath, siteUrl, texts, toast, today, ui } from './ui.js';
 import { DEFAULT_LOGO } from './defaults.js';
 import { landingView, registerView, studentView } from './views-public.js';
-import { answerKeys, frontDraft, LIVE, myTabs, PERMS } from './views-staff.js';
+import { answerKeys, frontDraft, LIVE, myTabs, PERMS, requestAlert, requestList } from './views-staff.js';
 import { mountBook, mountTilt, turn } from './book.js';
 
 const THEME_KEY = 'da_wa_dawa_theme';
@@ -23,6 +23,7 @@ function currentView() {
   }
   return app.session.student ? studentView(false) : registerView();
 }
+const load = name => (name === 'requests' ? api.loadRequests(isOwner() ? '' : app.session.email) : api.loaders[name]());
 const tabNeeds = tab => [...tab.needs, ...(app.session.role.owner ? tab.ownerNeeds || [] : [])];
 
 function render() {
@@ -38,22 +39,29 @@ function render() {
   mountTilt(view);
   loadAdImages(view);
 
+  renderNav();
+}
+
+function renderNav() {
   const s = app.session;
   $('userBox').hidden = !s;
   $('userName').textContent = s ? (s.student?.name || s.role?.name || s.user.displayName || '') : '';
   const nav = $('nav');
+  const waiting = s && isOwner() ? app.data.requests?.length || 0 : 0;
+  $('alerts').innerHTML = s && app.ready ? String(html`${requestAlert()}`) : '';
+  document.title = `${waiting ? `(${waiting}) ` : ''}${pageTitle}`;
   const tabs = s && isStaff() && app.ready ? [...myTabs(), { id: 'student', label: s.student ? 'صفحتي' : 'معاينة الطالب' }] : [];
   nav.hidden = tabs.length === 0;
-  nav.innerHTML = String(html`${tabs.map(t => html`<button type="button" class="nav-btn ${t.id === ui.tab ? 'active' : ''}" data-action="tab" data-id="${t.id}" ${t.id === ui.tab && html`aria-current="page"`}>${t.label}</button>`)}`);
-  nav.querySelector('.active')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  nav.innerHTML = String(html`${tabs.map(t => html`<button type="button" class="nav-btn ${t.id === ui.tab ? 'active' : ''}" data-action="tab" data-id="${t.id}" ${t.id === ui.tab && html`aria-current="page"`}>${t.label}${t.id === 'people' && waiting > 0 && html` <span class="badge" aria-label="طلبات تنتظر موافقتك">${waiting}</span>`}</button>`)}`);
 }
 
 // اسم المنصة وشعارها فوق كل الصفحات. تُحفظ نسخة محلية كي لا يظهر القديم لحظة الفتح
+let pageTitle = document.title;
 function applyBrand(site) {
   const { title, subtitle, bookTitle } = texts(site);
   $('brandTitle').textContent = title;
   $('brandSubtitle').textContent = subtitle;
-  document.title = [title, bookTitle && `برنامج ${bookTitle}`].filter(Boolean).join(' | ');
+  document.title = pageTitle = [title, bookTitle && `برنامج ${bookTitle}`].filter(Boolean).join(' | ');
   const logo = site?.logo || DEFAULT_LOGO;
   for (const [el, attr] of [[$('brandLogo'), 'src'], [document.querySelector('link[rel="icon"]'), 'href']]) if (el.getAttribute(attr) !== logo) el.setAttribute(attr, logo);
 }
@@ -77,10 +85,26 @@ async function openTab(id, force = false) {
   if (!tab) return;
   const missing = tabNeeds(tab).filter(n => force || !app.data[n]);
   if (!missing.length) return;
-  const loaded = await Promise.all(missing.map(n => api.loaders[n]()));
+  const loaded = await Promise.all(missing.map(load));
   missing.forEach((n, i) => { app.data[n] = loaded[i]; });
   render();
 }
+
+// طلبات إضافة الأشخاص تصل إلى المالك وهو في أي صفحة: عند الدخول، وكل دقيقة ما دامت الصفحة أمامه
+async function checkRequests() {
+  if (document.hidden || !app.ready || !isOwner()) return;
+  const { session } = app;
+  const list = await api.loadRequests().catch(() => null);
+  if (!list || app.session !== session) return;
+  const known = new Set((app.data.requests || []).map(r => r.id));
+  const changed = list.length !== known.size || list.some(r => !known.has(r.id));
+  app.data.requests = list;
+  if (!changed) return;
+  renderNav();
+  if ($('requestList')) $('requestList').innerHTML = String(html`${requestList()}`);
+}
+setInterval(checkRequests, 60000);
+document.addEventListener('visibilitychange', checkRequests);
 
 async function startSession(user) {
   app.ready = false;
@@ -103,6 +127,7 @@ async function startSession(user) {
   app.ready = true;
   render();
   if (app.session && isStaff() && !app.error) await run(() => openTab(myTabs()[0]?.id || 'student'));
+  checkRequests();
 }
 const answersKey = () => `answers_${app.session.user.uid}`;
 
@@ -395,11 +420,18 @@ const actions = {
   async 'save-person'() {
     const { person } = ui;
     const email = normalizeEmail(person.email), name = person.name.trim();
-    const perms = PERMS.map(([id]) => id).filter(id => person.perms[id]);
+    const perms = person.perms.admin ? ['admin'] : PERMS.map(([id]) => id).filter(id => person.perms[id]);
     if (!name || !email) fail('اكتب الاسم وإيميلاً صحيحاً');
     if (email === app.session.email) fail('هذا إيميلك، ولديك كل الصلاحيات');
     if (!perms.length) fail('اختر صلاحية واحدة على الأقل');
-    await api.saveRole(email, name, perms);
+    if (!isOwner()) {
+      await api.sendRequest(email, name, perms, app.session.email);
+      app.data.requests = await load('requests');
+      ui.person = null;
+      done('وصل الطلب إلى المالك. تعمل الصلاحيات بعد موافقته');
+      return;
+    }
+    await api.saveRole(email, name, perms, byId(app.data.roles, email)?.by);
     app.data.roles = await api.loaders.roles();
     ui.person = null;
     done('حُفظت الصلاحيات. تظهر لصاحبها عند دخوله أو تحديث الصفحة');
@@ -409,6 +441,20 @@ const actions = {
     ui.person = { email: id, name: r.name, editing: true, perms: Object.fromEntries(r.perms.map(p => [p, true])) };
     render();
     scrollTo(0, 0);
+  },
+  async 'review-requests'() { await openTab('people'); scrollTo(0, 0); },
+  async 'approve-request'(id) {
+    const r = byId(app.data.requests, id);
+    if (r.email === app.session.email) fail('هذا إيميلك، ولديك كل الصلاحيات. ارفض الطلب');
+    await api.approveRequest(r);
+    app.data.requests = app.data.requests.filter(x => x.id !== id);
+    app.data.roles = await api.loaders.roles();
+    done(`تمت الموافقة على ${r.name}`);
+  },
+  async 'reject-request'(id) {
+    await api.rejectRequest(id);
+    app.data.requests = app.data.requests.filter(x => x.id !== id);
+    done('رُفض الطلب، ولم تُمنح أي صلاحية');
   },
   'cancel-person'() { ui.person = null; render(); },
   async 'delete-person'(id) {

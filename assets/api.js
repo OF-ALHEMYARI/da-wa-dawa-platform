@@ -239,7 +239,19 @@ export async function downloadFile(file) {
 }
 
 // ==================== المالك ====================
-export const saveRole = (email, name, perms) => fb.setDoc(ref(`roles/${email}`), { name, perms });
+export const saveRole = (email, name, perms, by) => fb.setDoc(ref(`roles/${email}`), { name, perms, ...(by && { by }) });
+// طلبات إضافة الأشخاص: صاحب الصلاحيات الكاملة يرسل، والمالك وحده يوافق أو يرفض
+export async function loadRequests(by) {
+  const snap = await fb.getDocs(fb.query(fb.collection(db, 'requests'), by ? fb.where('by', '==', by) : fb.where('status', '==', 'pending')));
+  return snap.docs.map(d => ({ ...d.data(), id: d.id })).sort((a, b) => b.at.toMillis() - a.at.toMillis());
+}
+export const sendRequest = (email, name, perms, by) =>
+  fb.setDoc(ref(`requests/${uid('req')}`), { email, name, perms, by, status: 'pending', at: fb.serverTimestamp() });
+export const approveRequest = ({ id, email, name, perms, by }) => commit(b => {
+  b.set(`roles/${email}`, { name, perms, by });
+  b.update(`requests/${id}`, { status: 'approved' });
+});
+export const rejectRequest = id => fb.updateDoc(ref(`requests/${id}`), { status: 'rejected' });
 export const deleteRole = email => fb.deleteDoc(ref(`roles/${email}`));
 export const renameStudent = (id, name) => fb.updateDoc(ref(`students/${id}`), { name });
 export const setFront = front => fb.updateDoc(ref('public/site'), front);
@@ -254,7 +266,7 @@ export const setSettings = ({ registrationOpen, portalOpen, whatsappUrl }) => co
   b.update('config/program', { portalOpen, whatsappUrl });
 });
 export async function exportAll() {
-  const names = ['students', 'accounts', 'essays', 'lectures', 'keys', 'roles', 'ads'];
+  const names = ['students', 'accounts', 'essays', 'lectures', 'keys', 'roles', 'requests', 'ads'];
   const [site, plan, program, ...lists] = await Promise.all([
     get('public/site'), get('config/plan'), get('config/program'), ...names.map(list)]);
   return { exportedAt: new Date().toISOString(), site, plan, program, ...Object.fromEntries(names.map((n, i) => [n, lists[i]])) };
