@@ -65,6 +65,7 @@ function authView() {
       <p class="form-error" role="alert"></p>
       <button type="submit" class="btn">${AUTH[mode].submit}</button>
     </form>
+    ${mode === 'up' && html`<p class="hint">بإنشاء الحساب توافق على <a href="privacy.html" class="accent">سياسة الخصوصية</a>.</p>`}
     <p class="auth-switch">${mode === 'in' ? html`ليس لديك حساب؟ ${linkAction('auth', 'up', 'إنشاء حساب')}` : html`لديك حساب؟ ${linkAction('auth', 'in', 'تسجيل الدخول')}`}</p>
     ${linkAction('auth', '', 'العودة إلى الصفحة الرئيسية')}</section>`;
 }

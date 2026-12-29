@@ -69,6 +69,9 @@ try {
   await guest.page.waitForTimeout(1000);
   await guest.shot('landing-phone-open');
 
+  await guest.page.click('.site-footer a'); await guest.page.waitForSelector('.legal h1'); assert.equal(await guest.page.evaluate(() => document.fonts.ready.then(() => document.styleSheets.length)), 1);
+  await guest.shot('privacy'); await guest.page.click('.legal .btn'); await guest.sees('تسجيل الدخول');
+
   // المالك: التهيئة عند أول دخول
   const owner = await person('owner', 'owner@test.com', 'عمر');
   await owner.login();
