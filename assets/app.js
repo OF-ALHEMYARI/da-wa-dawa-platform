@@ -1,9 +1,10 @@
 // التشغيل: العرض، الأحداث، والإجراءات.
 import * as api from './api.js';
 import { buildLecture, gradesCsv, html, newQuestion, clampPct, normalizeEmail, parseGrade, parsePages, reminderText, safeUrl, searchKey, sheikhInLecture, TRACKS, upcomingSessions } from './core.js';
-import { $, app, can, getPath, isOwner, isStaff, saveAs, setPath, siteUrl, texts, toast, today, ui, loading } from './ui.js';
-import { DEFAULT_LOGO } from './defaults.js';
-import { landingView, registerView, studentView, verifyView } from './views-public.js';
+import { $, app, can, icon, getPath, isOwner, isStaff, saveAs, setPath, siteUrl, texts, toast, today, ui, loading } from './ui.js';
+import { DEFAULT_LOGO, defaultTexts } from './defaults.js';
+import { publicView, registerView, studentView, verifyView } from './views-public.js';
+import { flip, mountLanding, pickStep, siteNav } from './landing.js';
 import { answerKeys, bookLessons, contestRanking, frontDraft, LIVE as STAFF_LIVE, PERMS, presetPerms, requestList, sheikhs } from './views-staff.js';
 import { cleanPath, dashboardView, dockView, dropDraft, isDirty, navView, needStudentsToSearch, pathNeeds, recordModel, searchResults, toolsView, windowModel } from './dashboard.js';
 import { goUp, isHome, mountPanel, navigate, onBrowserBack, parseHash, showWindow, unpackPath } from './windows.js';
@@ -19,7 +20,7 @@ const LIVE = [...STAFF_LIVE, ['search', 'searchResults', searchResults]];
 function currentView() {
   if (!app.ready) return loading;
   if (app.error) return html`<section class="card narrow center"><h2>تعذر الاتصال</h2><p>${app.error}</p><div class="actions"><button type="button" class="btn" data-action="reload">إعادة المحاولة</button></div></section>`;
-  if (!app.session) return landingView();
+  if (!app.session) return publicView();
   if (app.session.unverified) return verifyView();
   if (isStaff()) return dashboardView();
   return app.session.student ? studentView(false) : registerView();
@@ -57,6 +58,9 @@ function render() {
   markPage(view);
   renderPanel(staff);
   mountBook();
+  mountLanding();
+  const visitor = app.ready && !app.error && !app.session && !ui.auth.mode;
+  if ($('siteNav')) paint($('siteNav'), visitor && siteNav(app.site));
   $('userBox').hidden = !app.session;
   const s = app.session;
   $('userName').textContent = s ? (s.student?.name || s.role?.name || s.user.displayName || '') : '';
@@ -306,6 +310,8 @@ const actions = {
   },
   reload() { location.reload(); },
   book(step) { turn(Number(step)); },
+  flip(_, el) { flip(el); },
+  how: id => pickStep(id),
   'sign-in': () => api.signIn(),
   'sign-out'() { history.replaceState(null, '', location.pathname); return api.signOut(); },
   auth(mode) { ui.auth = { mode, email: ui.auth.email }; render(); scrollTo(0, 0); if (mode) $('auth.email').focus({ preventScroll: true }); },
@@ -679,6 +685,8 @@ const actions = {
   async 'save-front'() {
     const front = frontDraft();
     if (!front.texts.title) fail('اكتب اسم المنصة');
+    // يُحفظ ما يخالف النص الأصلي فقط، فيصل إلى الموقع أي تحسين لاحق للنصوص التي لم تُغيّر
+    front.texts = Object.fromEntries(Object.entries(front.texts).filter(([k, v]) => v !== defaultTexts[k]));
     await api.setFront(front);
     Object.assign(app.site, front);
     ui.front = null;
@@ -770,7 +778,7 @@ document.addEventListener('input', e => {
   const path = e.target.dataset.bind;
   if (!path) return;
   readBound(e.target);
-  const refresh = () => { for (const [prefix, id, view] of LIVE) if (path.startsWith(prefix) && $(id)) { paint($(id), view()); mountBook(); } };
+  const refresh = () => { for (const [prefix, id, view] of LIVE) if (path.startsWith(prefix) && $(id)) { paint($(id), view()); mountBook(); mountLanding(); } };
   refresh();
   // أسماء الطلاب لا تُقرأ للبحث إلا عند كتابة أول حرف
   if (path === 'search' && needStudentsToSearch()) run(async () => { app.data.students = await load('students'); refresh(); });
@@ -798,7 +806,7 @@ document.addEventListener('change', e => {
 function applyTheme(theme) {
   const light = theme === 'light';
   document.body.classList.toggle('theme-light', light);
-  $('themeToggleBtn').textContent = light ? '🌙' : '☀️';
+  $('themeToggleBtn').innerHTML = String(icon(light ? 'moon' : 'sun'));
   $('themeToggleBtn').setAttribute('aria-label', light ? 'التبديل إلى الوضع الداكن' : 'التبديل إلى الوضع الفاتح');
 }
 applyTheme(localStorage.getItem(THEME_KEY) || 'dark');

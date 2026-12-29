@@ -1,8 +1,6 @@
 // ما يراه الزائر والمسجل الجديد والطالب.
 import { CRITERIA, follows, formatDate, hasContent, html, questionScore, sectionLectures, studentMetrics, trackOf, trackPosition, TRACKS, trackSteps } from './core.js';
-import { configured } from './api.js';
-import { defaultOutline } from './defaults.js';
-import { bookView } from './book.js';
+import { landingView } from './landing.js';
 import { app, area, button, check, fileButton, getPath, input, lectureCard, linkButton, muted, pill, stat, texts, today, ui } from './ui.js';
 
 const GOOGLE = html`<svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.7 1.2 9.2 3.6l6.9-6.9A23.9 23.9 0 0 0 24 0 24 24 0 0 0 2.6 13.2l8 6.2C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M47 24.6c0-1.6-.2-3.1-.4-4.6H24v9h12.9a11 11 0 0 1-4.8 7.2l7.7 6A23.8 23.8 0 0 0 47 24.6z"/><path fill="#FBBC05" d="M10.5 28.6a14.5 14.5 0 0 1 0-9.2l-8-6.2a24 24 0 0 0 0 21.6l8-6.2z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.2 1.5-5 2.3-8.2 2.3-6.3 0-11.6-4.2-13.5-9.9l-8 6.2A24 24 0 0 0 24 48z"/></svg>`;
@@ -10,7 +8,7 @@ const GOOGLE = html`<svg viewBox="0 0 48 48" width="20" height="20" aria-hidden=
 export function adsView() {
   const ads = app.site?.ads || [];
   return ads.length > 0 && html`
-    <section aria-label="الإعلانات"><h2>الإعلانات</h2>
+    <section class="ads-section" aria-label="الإعلانات"><h2 class="section-title">الإعلانات</h2>
       <div class="ads">${ads.map(ad => html`
         <article class="ad card" data-tilt>
           ${ad.hasImage && html`<img data-ad="${ad.id}" alt="${ad.title}">`}
@@ -19,31 +17,7 @@ export function adsView() {
     </section>`;
 }
 
-// preview: معاينة المالك قبل الحفظ
-export function heroView(site, preview = false) {
-  const t = texts(site);
-  return html`
-    <section class="hero ${site?.hideBook ? 'hero-single' : ''}">
-      <div class="hero-text">
-        ${t.verse && html`<p class="verse">${t.verse}</p>`}
-        ${t.heading && html`<h2 class="hero-title">${t.heading}</h2>`}
-        ${t.intro && html`<p class="pre">${t.intro}</p>`}
-        ${configured
-          ? html`<div class="actions hero-actions">${site?.registrationOpen !== false && button('auth', 'إنشاء حساب', { id: 'up', disabled: preview })}
-            ${button('auth', 'تسجيل الدخول', { id: 'in', kind: 'outline', disabled: preview })}</div>`
-          : html`<p class="notice">يُفتح التسجيل قريباً.</p>`}
-      </div>
-      ${!site?.hideBook && bookView(site?.outline || defaultOutline, t)}
-    </section>`;
-}
-// محاور البرنامج: عناوين الأقسام الظاهرة، من «المحتوى» ثم «الأقسام»
-export function topicsView(site) {
-  const titles = site?.outline || defaultOutline;
-  const heading = texts(site).topics;
-  return heading && titles.length > 0 && html`<section class="topics"><h2>${heading}</h2>
-    <ol class="topic-list">${titles.map((title, i) => html`<li class="topic" data-tilt><span class="section-number">${i + 1}</span><strong>${title}</strong></li>`)}</ol></section>`;
-}
-export const landingView = () => (ui.auth.mode ? authView() : html`${heroView(app.site)}${adsView()}${topicsView(app.site)}`);
+export const publicView = () => (ui.auth.mode ? authView() : landingView(app.site, adsView()));
 
 // ==================== الدخول ====================
 const googleButton = html`<button type="button" class="btn btn-google" data-action="sign-in">${GOOGLE} المتابعة بحساب Google</button>`;

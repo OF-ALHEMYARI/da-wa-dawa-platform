@@ -8,6 +8,8 @@ HTML وCSS وJavaScript ‏(ES modules) بلا خطوة بناء. الخادم �
 - `404.html`: صفحة الرابط الخاطئ. `assets/share.jpg` و`assets/icon-180.png`: صورة معاينة الرابط وأيقونة الجوال، وترسمهما `tests/make-images.js`.
 - `assets/api.js`: كل تعامل مع Firebase.
 - `assets/views-public.js`: صفحات الزائر والطالب. `assets/app.js`: الأحداث والإجراءات. `assets/ui.js`: الحالة والعناصر المشتركة. `assets/book.js`: الكتاب ثلاثي الأبعاد.
+- الواجهة التعريفية: `assets/landing.js` المقاطع والحركة، و`assets/landing.css` المظهر. نصوصها كلها في `defaultTexts`، وتُعدّل من بطاقة «الواجهة». يُحفظ في `public/site` ما يخالف الأصل فقط، و`OLD_TEXTS` نصوص أصلية قديمة محفوظة عند بعض المواقع فتُعامل كأنها غير محفوظة. كل حركة تتوقف مع `prefers-reduced-motion`.
+- الخطوط في `assets/fonts/`: ‏Cairo للنصوص و‏Amiri للعناوين، وكلاهما برخصة OFL.
 - الداشبورد: `assets/dashboard.js` سجل الوحدات والنوافذ وصلاحية كل منها وما تحتاجه من بيانات. `assets/views-staff.js` محتوى النوافذ. `assets/windows.js` التنقل والعنوان وزر الرجوع والحركة. `assets/panel.css` المظهر، ولا يُحمّل للطلاب.
 - `firestore.rules`: الحماية الفعلية. الواجهة تخفي ما لا يُسمح به فقط.
 
