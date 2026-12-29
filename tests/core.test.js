@@ -144,3 +144,12 @@ test('صفحات الكتاب: مدى أو أكثر، بأرقام عربية أ
   for (const [id, text] of Object.entries(BOOK.pages)) assert.ok(Core.parsePages(text), id);
   assert.deepEqual(Object.keys(BOOK.pages), defaultPlan.sections.flatMap(s => s.lessons.map(l => l.id)));
 });
+
+test('دليل المشائخ: من الخطة ومن المحاضرات معاً، بلا تكرار', () => {
+  const list = Core.sheikhList({ sheikhs: [{ name: 'الشيخ أحمد', degree: 'دكتوراه', field: '', bio: '' }, { name: 'بكر', degree: '', field: '', bio: '' }] }, [
+    lecture({ id: 'a', sheikhName: 'الشيخ احمد ', sheikhDegree: 'ماجستير', sheikhField: 'التزكية' }), lecture({ id: 'b', sheikhName: 'عمرو', sheikhBio: 'نبذة' }), lecture({ id: 'c', sheikhName: '' })]);
+  assert.deepEqual(list.map(s => [s.name, s.degree, s.field, s.bio, Boolean(s.saved), s.lectures.map(l => l.id).join()]),
+    [['الشيخ أحمد', 'دكتوراه', 'التزكية', '', true, 'a'], ['بكر', '', '', '', true, ''], ['عمرو', '', '', 'نبذة', false, 'b']]);
+  assert.deepEqual(Core.sheikhList({}, []), []);
+  assert.equal(Core.sheikhInLecture(list[0]).sheikhDegree, 'دكتوراه');
+});

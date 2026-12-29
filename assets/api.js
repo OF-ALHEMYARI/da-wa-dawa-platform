@@ -1,7 +1,7 @@
 // كل تعامل مع Firebase يمر من هنا.
 import * as fb from './vendor/firebase.js';
 import { firebaseConfig } from './firebase-config.js';
-import { buildKey, buildProgram, dayNumber, dayStart, uid } from './core.js';
+import { buildKey, buildProgram, dayNumber, dayStart, searchKey, sheikhInLecture, uid } from './core.js';
 import { defaultPlan, newSection } from './defaults.js';
 
 export const configured = Boolean(firebaseConfig);
@@ -199,14 +199,36 @@ export const saveSection = (id, patch) => changeContent(plan => {
 export const setLessonFiles = files => changeContent(plan => {
   for (const lesson of plan.sections.flatMap(s => s.lessons)) if (files.has(lesson.id)) lesson.file = files.get(lesson.id);
 });
-export const addSection = id => changeContent(plan => { plan.sections.push(newSection(id)); });
+export const addSection = (id, patch) => changeContent(plan => { plan.sections.push({ ...newSection(id), ...patch }); });
+// درس واحد: يُحفظ في مكانه، أو يُنقل إلى دورة أخرى، أو يُضاف إلى آخرها
+export const saveLesson = (sectionId, lesson) => changeContent(plan => {
+  const target = plan.sections.find(s => s.id === sectionId) || stop('حُذفت هذه الدورة. حدّث الصفحة');
+  const at = target.lessons.findIndex(l => l.id === lesson.id);
+  for (const s of plan.sections) if (s !== target) s.lessons = s.lessons.filter(l => l.id !== lesson.id);
+  if (at < 0) target.lessons.push(lesson); else target.lessons[at] = lesson;
+});
+export const deleteLesson = id => changeContent(plan => { for (const s of plan.sections) s.lessons = s.lessons.filter(l => l.id !== id); });
+// بيانات الشيخ في الدليل وفي كل محاضراته معاً. key: مفتاح اسمه قبل التعديل، أو فارغ لشيخ جديد
+export const saveSheikh = (key, sheikh) => changeContent((plan, lectures, writes) => {
+  const newKey = searchKey(sheikh.name), list = plan.sheikhs || [];
+  if (newKey !== key && (list.some(s => searchKey(s.name) === newKey) || lectures.some(l => searchKey(l.sheikhName) === newKey))) stop('يوجد شيخ بهذا الاسم');
+  const old = list.findIndex(s => searchKey(s.name) === key);
+  plan.sheikhs = old < 0 ? [...list, sheikh] : list.map((x, i) => (i === old ? sheikh : x));
+  return lectures.map(l => {
+    if (!key || searchKey(l.sheikhName) !== key) return l;
+    const next = { ...l, ...sheikhInLecture(sheikh) };
+    writes.push(['set', `lectures/${l.id}`, next]);
+    return next;
+  });
+});
+export const deleteSheikh = key => changeContent(plan => { plan.sheikhs = (plan.sheikhs || []).filter(s => searchKey(s.name) !== key); });
 export const moveSectionUp = id => changeContent(plan => {
   const i = plan.sections.findIndex(s => s.id === id);
   if (i > 0) plan.sections.splice(i - 1, 2, plan.sections[i], plan.sections[i - 1]);
 });
 export const deleteSection = id => changeContent((plan, lectures) => {
-  if (lectures.some(l => l.sectionId === id)) stop('في هذا القسم محاضرات. احذفها أو انقلها إلى قسم آخر أولاً');
-  if (plan.sections.length === 1) stop('يجب أن يبقى قسم واحد على الأقل');
+  if (lectures.some(l => l.sectionId === id)) stop('في هذه الدورة محاضرات. احذفها أو انقلها إلى دورة أخرى أولاً');
+  if (plan.sections.length === 1) stop('يجب أن تبقى دورة واحدة على الأقل');
   plan.sections = plan.sections.filter(s => s.id !== id);
 });
 export const setPublished = (id, published) => changeContent((plan, lectures, writes) => {

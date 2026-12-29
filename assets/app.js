@@ -1,16 +1,19 @@
 // التشغيل: العرض، الأحداث، والإجراءات.
 import * as api from './api.js';
-import { buildLecture, gradesCsv, html, lectureToForm, newContest, newLecture, newQuestion, clampPct, normalizeEmail, parseGrade, parsePages, reminderText, safeUrl, TRACKS, upcomingSessions } from './core.js';
+import { buildLecture, gradesCsv, html, newQuestion, clampPct, normalizeEmail, parseGrade, parsePages, reminderText, safeUrl, searchKey, sheikhInLecture, TRACKS, upcomingSessions } from './core.js';
 import { $, app, can, getPath, isOwner, isStaff, saveAs, setPath, siteUrl, texts, toast, today, ui, loading } from './ui.js';
 import { DEFAULT_LOGO } from './defaults.js';
 import { landingView, registerView, studentView, verifyView } from './views-public.js';
-import { answerKeys, blankPerson, bookLessons, contestRanking, frontDraft, LIVE, myGroups, myTabs, navView, PERMS, personFrom, presetPerms, requestAlert, requestList, subnavView } from './views-staff.js';
+import { answerKeys, bookLessons, contestRanking, frontDraft, LIVE as STAFF_LIVE, PERMS, presetPerms, requestList, sheikhs } from './views-staff.js';
+import { cleanPath, dashboardView, dockView, dropDraft, isDirty, navView, needStudentsToSearch, pathNeeds, recordModel, searchResults, toolsView, windowModel } from './dashboard.js';
+import { goUp, isHome, mountPanel, navigate, onBrowserBack, parseHash, showWindow, unpackPath } from './windows.js';
 import { mountBook, mountTilt, turn } from './book.js';
 import { startActivity, stopActivity } from './activity.js';
 
 const THEME_KEY = 'da_wa_dawa_theme';
 const BRAND_KEY = 'da_wa_dawa_brand';
 const FILE_LIMIT = 5e6;
+const LIVE = [...STAFF_LIVE, ['search', 'searchResults', searchResults]];
 
 // ==================== العرض ====================
 function currentView() {
@@ -18,10 +21,7 @@ function currentView() {
   if (app.error) return html`<section class="card narrow center"><h2>تعذر الاتصال</h2><p>${app.error}</p><div class="actions"><button type="button" class="btn" data-action="reload">إعادة المحاولة</button></div></section>`;
   if (!app.session) return landingView();
   if (app.session.unverified) return verifyView();
-  if (isStaff()) {
-    const tab = currentTab();
-    return tabNeeds(tab).every(n => app.data[n]) ? tab.view() : loading;
-  }
+  if (isStaff()) return dashboardView();
   return app.session.student ? studentView(false) : registerView();
 }
 const load = name => {
@@ -29,47 +29,65 @@ const load = name => {
   if (name === 'counts') return api.loadCounts({ students: can('grades') || can('contests'), essays: can('teach') || can('grades') });
   return api.loaders[name]();
 };
-const tabNeeds = tab => tab.needs?.() || [];
-const currentTab = () => myTabs().find(t => t.id === ui.tab) || myTabs()[0];
-
 // تظهر الصفحة بحركة خفيفة عند الانتقال إليها، لا عند كل تحديث فيها
 let lastPage = '';
 function markPage(view) {
-  const page = [app.ready, app.session?.user.uid, ui.tab, ui.auth.mode].join('|');
+  const page = [app.ready, app.session?.user.uid, ui.auth.mode].join('|');
   view.classList.toggle('enter', page !== lastPage);
   lastPage = page;
 }
 
-function render() {
-  const view = $('view');
-  const openState = new Map([...view.querySelectorAll('details[id]')].map(d => [d.id, d.open]));
-  const focusId = view.contains(document.activeElement) ? document.activeElement.id : '';
-  view.innerHTML = String(currentView());
-  markPage(view);
-
+// يعيد رسم جزء من الصفحة مع بقاء ما فُتح فيها ومكان المؤشر
+function paint(root, content) {
+  const openState = new Map([...root.querySelectorAll('details[id]')].map(d => [d.id, d.open]));
+  const hadFocus = root.contains(document.activeElement), focusId = hadFocus ? document.activeElement.id : '';
+  root.innerHTML = String(html`${content}`);
   openState.forEach((open, id) => { const d = $(id); if (d) d.open = open; });
-  view.querySelectorAll('[data-ring]').forEach(e => e.style.setProperty('--pct', `${e.dataset.ring}%`));
-  if (focusId) $(focusId)?.focus({ preventScroll: true });
-  mountBook();
-  mountTilt(view);
-  loadAdImages(view);
-
-  renderNav();
+  root.querySelectorAll('[data-ring]').forEach(e => e.style.setProperty('--pct', `${e.dataset.ring}%`));
+  if (hadFocus) ((focusId && $(focusId)) || root.closest('.win'))?.focus({ preventScroll: true });
+  mountTilt(root);
+  loadAdImages(root);
 }
 
-function renderNav() {
+function render() {
+  const view = $('view');
+  const staff = Boolean(app.ready && !app.error && app.session && isStaff());
+  document.body.classList.toggle('panel', staff);
+  paint(view, currentView());
+  markPage(view);
+  renderPanel(staff);
+  mountBook();
+  $('userBox').hidden = !app.session;
   const s = app.session;
-  $('userBox').hidden = !s;
   $('userName').textContent = s ? (s.student?.name || s.role?.name || s.user.displayName || '') : '';
-  const nav = $('nav');
-  const waiting = s && isOwner() ? app.data.requests?.length || 0 : 0;
-  $('alerts').innerHTML = s && app.ready ? String(html`${requestAlert()}`) : '';
+}
+
+// القائمة الجانبية والأدوات والنوافذ المفتوحة فوق الداشبورد
+let lastPath = ['home'];
+function renderPanel(staff) {
+  if (staff) mountPanel();
+  if (!$('window')) return;
+  renderNav(staff);
+  const record = staff && recordModel(), win = staff && windowModel();
+  const opened = [showWindow('window', win || null, Boolean(record), paint), showWindow('record', record || null, false, paint)].filter(Boolean).at(-1);
+  document.body.classList.toggle('has-window', Boolean(win));
+  document.body.classList.toggle('has-record', Boolean(record));
+  $('main').inert = Boolean(win || record);
+  for (const el of [document.querySelector('header'), $('nav'), $('dock')]) el.inert = Boolean(record);
+  // بعد الفتح ينتقل التركيز إلى النافذة، وبعد الإغلاق يعود إلى الزر الذي فتحها
+  if (opened) $(record ? 'record' : 'window').focus({ preventScroll: true });
+  else if (lastPath.length > ui.path.length || (isHome() && lastPath[0] !== 'home')) {
+    (win ? $('window') : document.body).querySelector(`[data-id="${CSS.escape(lastPath.at(-1))}"]`)?.focus({ preventScroll: true });
+  }
+  lastPath = ui.path;
+}
+function renderNav(staff = document.body.classList.contains('panel')) {
+  const waiting = staff && isOwner() ? app.data.requests?.length || 0 : 0;
   document.title = `${waiting ? `(${waiting}) ` : ''}${pageTitle}`;
-  const staff = Boolean(s && isStaff() && app.ready);
-  document.body.classList.toggle('has-nav', staff);
-  nav.hidden = !staff;
-  nav.innerHTML = staff ? String(html`${navView()}`) : '';
-  $('subnav').innerHTML = staff ? String(html`${subnavView()}`) : '';
+  for (const [id, view] of [['nav', navView], ['dock', dockView], ['panelTools', toolsView]]) {
+    $(id).hidden = !staff;
+    paint($(id), staff ? view() : '');
+  }
 }
 
 // اسم المنصة وشعارها فوق كل الصفحات. تُحفظ نسخة محلية كي لا يظهر القديم لحظة الفتح
@@ -95,18 +113,32 @@ async function loadAdImages(root) {
 }
 
 // ==================== الجلسة ====================
-async function openTab(id, force = false) {
-  ui.tab = id;
-  const tab = currentTab();
-  ui.tab = tab.id;
-  ui.last[tab.group] = tab.id;
+// يعرض المسار المفتوح (ui.path) ويحمّل ما ينقصه. الأعداد في الداشبورد تُحدَّث عند العودة إليها
+const COUNTS_AGE = 30000;
+let countsAt = 0;
+const loadingNow = new Map();
+async function route(force = false) {
+  const { session } = app;
+  ui.path = cleanPath(ui.path);
   render();
-  const missing = tabNeeds(tab).filter(n => force || !app.data[n] || n === 'counts');
+  const missing = pathNeeds(ui.path).filter(n => force || !app.data[n] || (n === 'counts' && isHome() && Date.now() - countsAt > COUNTS_AGE));
   if (!missing.length) return;
-  const loaded = await Promise.all(missing.map(load));
-  missing.forEach((n, i) => { app.data[n] = loaded[i]; });
-  render();
+  await Promise.all(missing.map(async n => {
+    if (force || !loadingNow.has(n)) loadingNow.set(n, load(n).finally(() => loadingNow.delete(n)));
+    const value = await loadingNow.get(n);
+    if (app.session !== session) return;
+    app.data[n] = value;
+    if (n === 'counts') countsAt = Date.now();
+  }));
+  if (app.session === session) render();
 }
+const open = (path, options) => { navigate(path, options); return route(); };
+// بعد الحفظ أو الحذف: تُغلق النافذة العليا، أو يحل محلها سجل آخر
+function leave(seg) {
+  dropDraft(ui.path.at(-1));
+  if (seg) navigate([...ui.path.slice(0, -1), seg], { replace: true }); else goUp();
+}
+onBrowserBack(() => { if (app.session && isStaff()) run(() => route()); });
 
 // طلبات إضافة الأشخاص تصل إلى المالك وهو في أي صفحة: عند الدخول، وكل دقيقة ما دامت الصفحة أمامه
 async function checkRequests() {
@@ -117,9 +149,13 @@ async function checkRequests() {
   const known = new Set((app.data.requests || []).map(r => r.id));
   const changed = list.length !== known.size || list.some(r => !known.has(r.id));
   app.data.requests = list;
-  if (!changed) return;
+  if (!changed || !document.body.classList.contains('panel')) return;
+  // بلا إعادة عرض النوافذ، فلا يضيع ما يكتبه الآن
   renderNav();
-  if ($('requestList')) $('requestList').innerHTML = String(html`${requestList()}`);
+  paint($('view'), currentView());
+  if ($('requestList')) paint($('requestList'), requestList());
+  const added = list.filter(r => !known.has(r.id));
+  if (added.length) toast(`طلب إضافة شخص ينتظر موافقتك: ${added.map(r => r.name).slice(0, 3).join('، ')}`);
 }
 setInterval(checkRequests, 60000);
 document.addEventListener('visibilitychange', checkRequests);
@@ -128,6 +164,7 @@ async function startSession(user) {
   app.ready = false;
   app.error = '';
   app.data = {};
+  countsAt = 0;
   render();
   try {
     app.session = !user ? null : user.emailVerified ? await api.loadSession(user) : { user, email: user.email, unverified: true };
@@ -143,10 +180,14 @@ async function startSession(user) {
     if (user || app.site) app.error = errorText(e);
     console.error(e);
   }
+  if (app.session && isStaff() && !app.error) {
+    ui.path = cleanPath(parseHash());
+    await mountPanel(); // التنسيق قبل العرض
+  }
   app.ready = true;
   render();
   if (app.session?.student?.active) startActivity(user.uid); else stopActivity();
-  if (app.session && isStaff() && !app.error) await run(() => openTab(ui.tab));
+  if (app.session && isStaff() && !app.error) await run(() => route());
   checkRequests();
 }
 // من فتح رابط التفعيل ثم عاد إلى الصفحة يدخل مباشرة
@@ -261,11 +302,12 @@ const actions = {
     const next = document.body.classList.contains('theme-light') ? 'dark' : 'light';
     localStorage.setItem(THEME_KEY, next);
     applyTheme(next);
+    if (document.body.classList.contains('panel')) render();
   },
   reload() { location.reload(); },
   book(step) { turn(Number(step)); },
   'sign-in': () => api.signIn(),
-  'sign-out': () => api.signOut(),
+  'sign-out'() { history.replaceState(null, '', location.pathname); return api.signOut(); },
   auth(mode) { ui.auth = { mode, email: ui.auth.email }; render(); scrollTo(0, 0); if (mode) $('auth.email').focus({ preventScroll: true }); },
   'show-password'(_, el) {
     const field = $('authPassword'), show = field.type === 'password';
@@ -274,9 +316,25 @@ const actions = {
   },
   async 'check-verified'() { if (!await checkVerified()) fail('لم يُفعّل بعد. افتح الرابط في الرسالة أولاً'); },
   async 'resend-verification'() { await api.sendVerification(app.session.user); toast('أرسلنا الرسالة من جديد'); },
-  tab(id) { scrollTo(0, 0); return openTab(id); },
-  group(id) { return actions.tab(ui.last[id] || myGroups().find(g => g.id === id).tabs[0].id); }, // يعود إلى آخر صفحة فتحها في القسم
-  refresh: () => openTab(ui.tab, true),
+  // التنقل: وحدة من القائمة، أو نافذة سجل فوق المفتوح، أو مسار كامل من البحث
+  tab: id => open([id]),
+  open: (seg, el) => (el.dataset.extra === 'replace' ? open([...ui.path.slice(0, -1), seg], { replace: true }) : open([...ui.path, seg])),
+  go: path => open(unpackPath(path)),
+  async search() {
+    if (ui.path.at(-1) === 'search') return;
+    ui.search = '';
+    const shown = open([...ui.path, 'search']);
+    $('search')?.focus();
+    await shown;
+    $('search')?.focus();
+  },
+  close() {
+    const top = ui.path.at(-1);
+    if (isHome() || (ui.path.length > 1 && isDirty(top) && !confirm('لم تحفظ ما كتبته. إغلاق النافذة؟'))) return;
+    leave();
+    return route();
+  },
+  refresh: () => route(true),
 
   // ---------- الطالب ----------
   async register() {
@@ -323,69 +381,88 @@ const actions = {
   },
 
   // ---------- المحاضرات ----------
-  'new-lecture'(sectionId) { ui.lecture = newLecture(sectionId || app.data.plan.sections[0].id); render(); scrollTo(0, 0); },
-  'edit-lecture'(id) {
-    ui.lecture = lectureToForm(byId(app.data.lectures, id));
-    render();
-    $('lectureForm').scrollIntoView();
-  },
-  'close-lecture'() { ui.lecture = null; render(); },
   'add-question'() { ui.lecture.questions.push(newQuestion()); render(); },
   'remove-question'(i) { ui.lecture.questions.splice(Number(i), 1); render(); },
   async 'save-lecture'() {
     const { lecture, error } = buildLecture(ui.lecture);
     if (error) fail(error);
     lecture.rev = ui.lecture.rev || 0;
+    const isNew = !ui.lecture.id;
     if (ui.lecture.published) {
       const result = await api.updatePublished(lecture);
-      ui.lecture = null;
+      leave();
       await contentChanged(result, 'حُفظ التعديل وظهر للطلاب');
       return;
     }
     await api.saveLecture(lecture, ui.lecture.by || app.session.email);
-    ui.lecture = null;
     app.data.lectures = await api.loaders.lectures();
-    done(can('content') ? 'حُفظت المحاضرة. افتحها واضغط «نشر للطلاب» لتظهر' : 'وصلت المحاضرة إلى الإدارة لنشرها');
+    leave(isNew ? `lecture:${lecture.id}` : '');
+    done(can('content') ? 'حُفظت المحاضرة. اضغط «نشر للطلاب» لتظهر' : 'وصلت المحاضرة إلى الإدارة لنشرها');
   },
   async 'publish-lecture'(id) { await contentChanged(await api.setPublished(id, true), 'نُشرت المحاضرة'); },
   async 'hide-lecture'(id) { await contentChanged(await api.setPublished(id, false), 'أُخفيت المحاضرة. الإجابات محفوظة ولا تُحتسب حتى تظهر من جديد'); },
   async 'delete-lecture'(id) {
     if (!confirm(`حذف «${byId(app.data.lectures, id).title}» نهائياً؟ لن تُحتسب إجابات الطلاب عنها.`)) return;
-    await contentChanged(await api.deleteLecture(id), 'حُذفت المحاضرة');
+    const result = await api.deleteLecture(id);
+    leave();
+    await contentChanged(result, 'حُذفت المحاضرة');
   },
 
-  // ---------- الأقسام والدروس ----------
-  async 'add-section'() {
-    const id = `sec-${crypto.randomUUID()}`;
-    await contentChanged(await api.addSection(id), 'أُضيف قسم مخفي. اكتب عنوانه، وأظهره عندما يجهز');
-    $(`edit_${id}`).open = true;
-    $(`edit_${id}`).scrollIntoView();
+  // ---------- الدورات والدروس والمشائخ ----------
+  async 'section-up'(id) { await contentChanged(await api.moveSectionUp(id), 'رُفعت الدورة'); },
+  async 'set-state'(id, el) {
+    const state = el.dataset.extra;
+    if (state === 'done' && !confirm('إنهاء الدورة؟ يبقى محتواها ظاهراً للطلاب، ولا تُقبل إجابات جديدة.')) return;
+    await contentChanged(await api.saveSection(id, { state }), state === 'open' ? 'فُتحت الدورة للطلاب' : 'انتهت الدورة');
   },
-  async 'section-up'(id) { await contentChanged(await api.moveSectionUp(id), 'رُفع القسم'); },
   async 'delete-section'(id) {
-    if (!confirm(`حذف قسم «${byId(app.data.plan.sections, id).title}» ودروسه نهائياً؟ لإخفائه فقط غيّر حالته إلى «مخفي».`)) return;
+    if (!confirm(`حذف دورة «${byId(app.data.plan.sections, id).title}» ودروسها نهائياً؟ لإخفائها فقط غيّر حالتها إلى «مخفية».`)) return;
     const result = await api.deleteSection(id);
-    delete ui.sections[id];
-    delete ui.lessons[id];
-    await contentChanged(result, 'حُذف القسم');
+    dropDraft(ui.path.at(-1));
+    navigate(ui.path.filter(seg => seg !== `course:${id}` && seg !== `course-form:${id}`), { replace: true });
+    await contentChanged(result, 'حُذفت الدورة');
   },
-  'add-lesson'(id) { ui.lessons[id].push({ id: `on-${crypto.randomUUID()}`, title: '', date: '', time: '', url: '', file: null }); render(); },
-  'remove-lesson'(id, el) { ui.lessons[id].splice(Number(el.dataset.extra), 1); render(); },
-  async 'save-lessons'(id) {
-    const lessons = ui.lessons[id].map(l => ({ ...l, title: l.title.trim(), url: l.url.trim() }));
-    if (lessons.some(l => !l.title)) fail('اكتب عنوان كل درس');
-    if (lessons.some(l => l.url && !safeUrl(l.url))) fail('رابط الدرس يجب أن يبدأ بـ https://');
-    const result = await api.saveSection(id, { lessons });
-    delete ui.lessons[id];
-    await contentChanged(result, 'حُفظت دروس القسم');
+  async 'save-section'() {
+    const { title, state, programWeight, inPersonWeight } = ui.course;
+    if (!title.trim()) fail('اكتب عنوان الدورة');
+    const inPerson = clampPct(inPersonWeight), id = ui.path.at(-1).slice('course-form:'.length), isNew = id === 'new';
+    const patch = { title: title.trim(), state, programWeight: clampPct(programWeight), inPersonWeight: inPerson, onlineWeight: 100 - inPerson };
+    const newId = isNew && `sec-${crypto.randomUUID()}`;
+    const result = await (isNew ? api.addSection(newId, patch) : api.saveSection(id, patch));
+    leave(isNew ? `course:${newId}` : '');
+    await contentChanged(result, isNew ? 'أُضيفت الدورة' : 'حُفظت الدورة');
   },
-  async 'save-section'(id) {
-    const { title, state, programWeight, inPersonWeight } = ui.sections[id];
-    if (!title.trim()) fail('اكتب عنوان القسم');
-    const inPerson = clampPct(inPersonWeight);
-    const result = await api.saveSection(id, { title: title.trim(), state, programWeight: clampPct(programWeight), inPersonWeight: inPerson, onlineWeight: 100 - inPerson });
-    delete ui.sections[id];
-    await contentChanged(result, 'حُفظ القسم');
+  async 'save-lesson'() {
+    const { sectionId, ...draft } = ui.lesson;
+    const lesson = { ...draft, id: draft.id || `on-${crypto.randomUUID()}`, title: draft.title.trim(), url: draft.url.trim() };
+    if (!lesson.title) fail('اكتب عنوان الدرس');
+    if (lesson.url && !safeUrl(lesson.url)) fail('رابط الدرس يجب أن يبدأ بـ https://');
+    const result = await api.saveLesson(sectionId, lesson);
+    leave();
+    await contentChanged(result, 'حُفظ الدرس');
+  },
+  async 'delete-lesson'(id) {
+    if (!confirm(`حذف درس «${ui.lesson.title}» نهائياً؟`)) return;
+    const result = await api.deleteLesson(id);
+    leave();
+    await contentChanged(result, 'حُذف الدرس');
+  },
+  async 'save-sheikh'() {
+    const sheikh = Object.fromEntries(Object.entries(ui.sheikh).map(([k, x]) => [k, x.trim().replace(/[^\S\n]+/g, ' ')]));
+    if (!sheikh.name) fail('اكتب اسم الشيخ');
+    const key = ui.path.at(-1).slice('sheikh-form:'.length), old = key === 'new' ? '' : key, next = `sheikh:${searchKey(sheikh.name)}`;
+    const result = await api.saveSheikh(old, sheikh);
+    dropDraft(ui.path.at(-1));
+    // تغيّر الاسم يغيّر مفتاح نافذته تحت النموذج
+    const base = ui.path.slice(0, -1), under = base.at(-1) === `sheikh:${old}`;
+    if (under && next !== `sheikh:${old}`) navigate([...base.slice(0, -1), next], { replace: true }); else leave(under ? '' : next);
+    await contentChanged(result, 'حُفظت بيانات الشيخ');
+  },
+  async 'delete-sheikh'(key) {
+    if (!confirm('حذف الشيخ من الدليل؟')) return;
+    const result = await api.deleteSheikh(key);
+    leave();
+    await contentChanged(result, 'حُذف من الدليل');
   },
   async 'upload-file'(path) {
     const file = $(`${path}.pdf`).files[0];
@@ -415,9 +492,7 @@ const actions = {
       files.set(id, { ...await uploadPages(bytes, title), pages: text });
     }
     const result = await api.setLessonFiles(files);
-    // دروس يعدّلها الآن ولم يحفظها: يصلها الملف وتبقى تعديلاته
-    for (const lesson of Object.values(ui.lessons).flat()) if (files.has(lesson.id)) lesson.file = files.get(lesson.id);
-    ui.book = null;
+    leave();
     await contentChanged(result, `رُفعت صفحات الدروس: ${files.size}`);
   },
   'remove-file'(path) { getPath(path).file = null; render(); },
@@ -450,9 +525,6 @@ const actions = {
   },
 
   // ---------- المسابقات ----------
-  'new-contest'() { ui.contest = { ...newContest(), count: '3' }; render(); $('contest.title').focus(); },
-  'edit-contest'(id) { const c = byId(app.program.contests, id); ui.contest = { ...structuredClone(c), count: String(c.count) }; render(); scrollTo(0, 0); },
-  'cancel-contest'() { ui.contest = null; render(); },
   'criterion-up'(key) {
     const { order } = ui.contest, i = order.indexOf(key);
     order.splice(i - 1, 2, key, order[i - 1]);
@@ -464,7 +536,7 @@ const actions = {
     if (!next.title) fail('اكتب اسم المسابقة');
     if (next.from && next.to && next.from > next.to) fail('تاريخ البداية بعد تاريخ النهاية');
     await commitContests(list => (contest.id ? list.map(c => (c.id === next.id ? { ...next, winners: c.winners } : c)) : [next, ...list]));
-    ui.contest = null;
+    leave(contest.id ? '' : `contest:${next.id}`);
     done('حُفظت المسابقة');
   },
   async 'announce-winners'(id) {
@@ -481,6 +553,7 @@ const actions = {
   async 'delete-contest'(id) {
     if (!confirm(`حذف مسابقة «${byId(app.program.contests, id).title}»؟`)) return;
     await commitContests(list => list.filter(c => c.id !== id));
+    leave();
     done('حُذفت المسابقة');
   },
 
@@ -494,12 +567,9 @@ const actions = {
     const next = { id: ad.id || `ad-${crypto.randomUUID()}`, title, text: ad.text.trim(), link: safeUrl(ad.link), image: ad.image,
       visible: old?.visible ?? true, order: old?.order ?? Math.min(0, ...app.data.ads.map(a => a.order)) - 1, version: Date.now() };
     await commitAds(old ? app.data.ads.map(a => (a === old ? next : a)) : [next, ...app.data.ads], [next]);
-    ui.ad = null;
+    leave();
     done(old ? 'حُفظ التعديل' : 'نُشر الإعلان في الواجهة');
   },
-  'new-ad'() { ui.ad = { id: '', title: '', text: '', link: '', image: '' }; render(); $('ad.title').focus(); },
-  'edit-ad'(id) { ui.ad = { ...byId(app.data.ads, id) }; render(); $('adForm').scrollIntoView(); },
-  'cancel-ad'() { ui.ad = null; render(); },
   'remove-ad-image'() { ui.ad.image = ''; render(); },
   async 'toggle-ad'(id) {
     const ad = byId(app.data.ads, id);
@@ -518,6 +588,7 @@ const actions = {
   async 'delete-ad'(id) {
     if (!confirm('حذف الإعلان نهائياً؟')) return;
     await commitAds(app.data.ads.filter(a => a.id !== id), [], id);
+    leave();
     done('حُذف الإعلان');
   },
 
@@ -542,19 +613,16 @@ const actions = {
     if (!isOwner()) {
       await api.sendRequest({ email, name, title, perms, by: app.session.email });
       app.data.requests = await load('requests');
-      ui.person = null;
+      leave();
       done('وصل الطلب إلى الرئيس. تعمل الصلاحيات بعد موافقته');
       return;
     }
     await api.saveRole({ email, name, title, perms, by: byId(app.data.roles, email)?.by });
     app.data.roles = await api.loaders.roles();
-    ui.person = null;
+    leave();
     done('حُفظت الصلاحيات. تظهر لصاحبها عند دخوله أو تحديث الصفحة');
   },
-  'new-person'() { ui.person = blankPerson(); render(); $('person.name').focus(); },
-  'edit-person'(id) { ui.person = personFrom(byId(app.data.roles, id)); render(); scrollTo(0, 0); },
   'all-perms'(all) { ui.person.perms = Object.fromEntries(PERMS.map(([id]) => [id, Boolean(all)])); render(); },
-  'review-requests': () => actions.tab('people'),
   async 'approve-request'(id) {
     const r = byId(app.data.requests, id);
     if (r.email === app.session.email) fail('هذا إيميلك، ولديك كل الصلاحيات. ارفض الطلب');
@@ -568,11 +636,11 @@ const actions = {
     app.data.requests = app.data.requests.filter(x => x.id !== id);
     done('رُفض الطلب، ولم تُمنح أي صلاحية');
   },
-  'cancel-person'() { ui.person = null; render(); },
   async 'delete-person'(id) {
     if (!confirm(`إزالة كل صلاحيات ${id}؟`)) return;
     await api.deleteRole(id);
     app.data.roles = app.data.roles.filter(r => r.id !== id);
+    leave();
     done('أُزيلت الصلاحيات');
   },
   async 'rename-student'(id) {
@@ -595,6 +663,8 @@ const actions = {
     if (!confirm(`حذف «${s.name}» وجميع إجاباته نهائياً؟`)) return;
     await api.deleteStudent(s);
     for (const name of ['students', 'accounts']) app.data[name] = app.data[name]?.filter(x => x.id !== id);
+    app.data.counts = null;
+    leave();
     done('حُذف الحساب');
   },
   async 'save-settings'() {
@@ -649,6 +719,10 @@ const changes = {
     student.track = el.value;
     done(`مسارك الآن: ${TRACKS[el.value]}`);
   },
+  sheikh(el) {
+    const sheikh = sheikhs().find(s => s.key === el.value);
+    if (sheikh) { Object.assign(ui.lecture, sheikhInLecture(sheikh)); render(); }
+  },
   step(el) { if (el.value) actions['go-to'](el.value); },
   async reminders(el) {
     await api.setReminders(app.session.user.uid, el.checked);
@@ -696,7 +770,13 @@ document.addEventListener('input', e => {
   const path = e.target.dataset.bind;
   if (!path) return;
   readBound(e.target);
-  for (const [prefix, id, view] of LIVE) if (path.startsWith(prefix)) { $(id).innerHTML = String(view()); mountBook(); }
+  const refresh = () => { for (const [prefix, id, view] of LIVE) if (path.startsWith(prefix) && $(id)) { paint($(id), view()); mountBook(); } };
+  refresh();
+  // أسماء الطلاب لا تُقرأ للبحث إلا عند كتابة أول حرف
+  if (path === 'search' && needStudentsToSearch()) run(async () => { app.data.students = await load('students'); refresh(); });
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target.id === 'search') $('searchResults').querySelector('button')?.click();
 });
 document.addEventListener('change', e => {
   const el = e.target;

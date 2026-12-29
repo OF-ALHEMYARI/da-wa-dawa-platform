@@ -45,7 +45,7 @@ export const defaultTexts = {
   period: 'من 11 يناير حتى 20 رمضان'
 };
 // صفحات كل درس في «الداء والدواء» (تحقيق محمد أجمل الإصلاحي، دار عالم الفوائد، ط1، 1429هـ) كما طُبعت أرقامها في الكتاب.
-// before: عدد صفحات ملف PDF قبل الصفحة 1، وهي الغلاف ومقدمة التحقيق. يعدّلها المشرف من «المسار الأونلاين»
+// before: عدد صفحات ملف PDF قبل الصفحة 1، وهي الغلاف ومقدمة التحقيق. يعدّلها المشرف من نافذة «توزيع صفحات الكتاب»
 export const BOOK = { before: 73, pages: {
   'on-1-1': '3-26', 'on-1-2': '26-36', 'on-1-3': '36-50، 86-98', 'on-1-4': '79-86، 141-142، 239-243',
   'on-2-1': '132-138', 'on-2-2': '129-132، 213-220',
@@ -54,5 +54,5 @@ export const BOOK = { before: 73, pages: {
   'on-5-1': '205-212، 333-336', 'on-5-2': '6-8، 549-552'
 } };
 export const DEFAULT_LOGO = 'assets/logo.jpg';
-export const newSection = id => section(id, 'قسم جديد', 'hidden', []);
+export const newSection = id => section(id, 'دورة جديدة', 'hidden', []);
 export const defaultOutline = defaultPlan.sections.map(s => s.title);

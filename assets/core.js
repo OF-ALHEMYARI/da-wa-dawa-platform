@@ -92,6 +92,24 @@ export const sectionLectures = (program, sectionId) => Object.values(program.lec
   .filter(l => l.sectionId === sectionId)
   .sort((a, b) => (a.date || '9').localeCompare(b.date || '9') || a.title.localeCompare(b.title, 'ar'));
 
+// ---------- المشائخ ----------
+// دليل المشائخ في الخطة (plan.sheikhs)، ومعه كل شيخ كُتب اسمه في محاضرة ولم يُضف إلى الدليل. المفتاح اسمه بعد توحيد كتابته
+const SHEIKH_FIELDS = { degree: 'sheikhDegree', field: 'sheikhField', bio: 'sheikhBio' };
+export function sheikhList(plan, lectures) {
+  const found = new Map((plan.sheikhs || []).map(s => [searchKey(s.name), { ...s, key: searchKey(s.name), saved: true, lectures: [] }]));
+  for (const lec of lectures) {
+    const key = searchKey(lec.sheikhName);
+    if (!key) continue;
+    if (!found.has(key)) found.set(key, { key, name: trim(lec.sheikhName), degree: '', field: '', bio: '', lectures: [] });
+    const sheikh = found.get(key);
+    sheikh.lectures.push(lec);
+    for (const [to, from] of Object.entries(SHEIKH_FIELDS)) sheikh[to] ||= lec[from] || '';
+  }
+  return [...found.values()].sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+}
+// حقول الشيخ كما تُكتب داخل محاضرته
+export const sheikhInLecture = ({ name, degree, field, bio }) => ({ sheikhName: name, sheikhDegree: degree, sheikhField: field, sheikhBio: bio });
+
 // ---------- مسار الطالب ----------
 export const TRACKS = { both: 'حضوري وأونلاين', inPerson: 'حضوري', online: 'أونلاين' };
 // من سجل قبل إضافة الاختيار يُعد في المسارين
