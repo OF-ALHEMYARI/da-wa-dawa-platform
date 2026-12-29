@@ -6,7 +6,7 @@ let page = 0;
 // كل ورقة: وجه يظهر يساراً قبل القلب، وظهر يظهر يميناً بعده (اتجاه الكتاب العربي)
 export function bookView(titles) {
   const sheets = [
-    { front: html`<span class="book-kicker">الإمام ابن قيّم الجوزية</span><strong class="book-title">الداء والدواء</strong><span class="book-rule"></span><span class="book-kicker">المعتكف الثالث • سكاريا</span>`,
+    { front: html`<span class="book-kicker">الإمام ابن قيّم الجوزية</span><strong class="book-title">الداء والدواء</strong><span class="book-rule"></span><span class="book-kicker">سكاريا</span>`,
       back: html`<p class="book-quote">«ما أنزل الله داءً إلا أنزل له شفاءً»</p><small>رواه البخاري</small>` },
     ...titles.map((title, i) => ({
       front: i === 0 ? html`<strong>${titles.length === 5 ? 'خمس محطات' : 'محطات البرنامج'}</strong><p>من 11 يناير حتى 20 رمضان</p>`
