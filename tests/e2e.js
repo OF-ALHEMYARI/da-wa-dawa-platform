@@ -90,7 +90,7 @@ try {
   await student.login();
   await student.sees('خطوة واحدة'); await student.shot('register-phone');
   await student.fill('register.name', `زيد ${XSS}`);
-  await student.act('register');
+  await student.act('register'); await student.toast('اختر مسارك'); await student.page.check('#track_both'); await student.act('register');
   await student.sees('تم تسجيلك'); assert(!(await student.text()).includes('الدعاء سلاح'));
   assert.equal(await student.page.isVisible('#nav'), false);
 
@@ -210,7 +210,8 @@ try {
   // الطالب: يجيب، ويحمّل الصفحات، ولا تصله الإجابات قبل الإرسال
   const seen = [];
   student.page.on('response', async r => { if (r.url().includes(':8080')) seen.push(await r.text().catch(() => '')); });
-  await student.page.reload(); await student.sees('خطوتك التالية'); await student.shot('student-phone');
+  await student.page.reload(); await student.sees('يبدأ المسار الأونلاين'); await student.sees('وأنت في المحاضرة 1'); await student.shot('student-phone');
+  await student.page.selectOption('#pickStep', 'lesson_on-1-3'); await student.page.waitForFunction(() => { const r = document.getElementById('lesson_on-1-3').getBoundingClientRect(); return r.top > 0 && r.bottom < innerHeight; });
   assert(!seen.join().includes('correctIndex') && !seen.join().includes('MODEL_SECRET'));
   await student.act('go-to');
   const [download] = await Promise.all([student.page.waitForEvent('download'), student.page.click('[id^="lec_"] [data-action="download"]')]);
@@ -222,12 +223,14 @@ try {
   await student.shot('student-phone-questions');
   await student.act('submit-answers'); await student.toast('وصلت إجاباتك'); await student.sees('الصحيح: صدق اللجوء');
   await student.page.click('[id="lesson_on-1-1"] [data-action="toggle-lesson"]'); await student.sees('أكملته ✓');
+  await student.page.selectOption('#myTrack', 'online'); await student.toast('مسارك الآن: أونلاين'); await student.sees('25%'); assert(!(await student.page.textContent('#view')).includes('صدق اللجوء')); await student.shot('student-phone-online');
+  await student.page.selectOption('#myTrack', 'both'); await student.toast('مسارك الآن: حضوري وأونلاين');
 
   // التصحيح بلا أسماء ثم الاعتماد
   await sheikh.tab('essays'); await sheikh.act('refresh'); await sheikh.sees('إجابتي'); assert(!(await sheikh.text()).includes('زيد'));
   await sheikh.act('grade-essay'); await sheikh.toast('بين 0 و 100');
   await sheikh.page.fill('.input-num', '80'); await sheikh.act('grade-essay'); await sheikh.toast('حُفظت الدرجة'); await sheikh.shot('essays');
-  await student.page.reload(); await student.sees('خطوتك التالية'); assert(!(await student.page.textContent('#view')).includes('درجتك: 80%'));
+  await student.page.reload(); await student.sees('أين وصل المسار؟'); assert(!(await student.page.textContent('#view')).includes('درجتك: 80%'));
   await owner.tab('essays'); await owner.act('refresh'); await owner.sees('إجابتي'); await owner.shot('approve'); await owner.act('approve-essay'); await owner.toast('اعتُمدت'); await owner.tab('grades');
   // حضوري (0+80)/2=40، أونلاين 1/4=25، القسم 40×70%+25×30%=35.5، العام 7.1
   await owner.sees('35.5%'); await owner.sees('7.1%'); await owner.shot('grades');
@@ -236,10 +239,10 @@ try {
 
   // تصحيح درجة معتمدة: تعود إلى الشيخ وتُسحب من الطالب ثم تُعتمد من جديد
   await owner.tab('essays'); await owner.page.locator('[id^="ins_"]').last().locator('summary').click(); await owner.act('return-essay'); await owner.toast('أُعيدت الإجابة');
-  await student.page.reload(); await student.sees('خطوتك التالية'); assert(!(await student.page.textContent('#view')).includes('درجتك: 80%'));
+  await student.page.reload(); await student.sees('أين وصل المسار؟'); assert(!(await student.page.textContent('#view')).includes('درجتك: 80%'));
   await sheikh.act('refresh'); await sheikh.page.waitForFunction(() => !document.getElementById('view').innerText.includes('80%، تنتظر الإدارة')); await sheikh.page.fill('.input-num', '100'); await sheikh.act('grade-essay'); await sheikh.toast('حُفظت الدرجة');
   await owner.act('refresh'); await owner.sees('اعتمادك (1)'); await owner.act('approve-essay'); await owner.toast('اعتُمدت');
-  await student.page.reload(); await student.sees('خطوتك التالية'); assert((await student.page.textContent('#view')).includes('درجتك: 100%'));
+  await student.page.reload(); await student.sees('أين وصل المسار؟'); assert((await student.page.textContent('#view')).includes('درجتك: 100%'));
 
   // سحب القاعدة: المالك وحده
   await owner.tab('accounts'); await owner.sees('st1@test.com');

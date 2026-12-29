@@ -1,6 +1,6 @@
 // التشغيل: العرض، الأحداث، والإجراءات.
 import * as api from './api.js';
-import { buildLecture, gradesCsv, html, lectureToForm, newLecture, newQuestion, clampPct, normalizeEmail, parseGrade, reminderText, safeUrl, upcomingSessions } from './core.js';
+import { buildLecture, gradesCsv, html, lectureToForm, newLecture, newQuestion, clampPct, normalizeEmail, parseGrade, reminderText, safeUrl, TRACKS, upcomingSessions } from './core.js';
 import { $, app, can, getPath, isOwner, isStaff, saveAs, setPath, siteUrl, texts, toast, today, ui } from './ui.js';
 import { DEFAULT_LOGO } from './defaults.js';
 import { landingView, registerView, studentView, verifyView } from './views-public.js';
@@ -257,12 +257,14 @@ const actions = {
   async register() {
     const name = ui.register.name.trim().replace(/\s+/g, ' ');
     if (name.length < 2) fail('اكتب اسمك الكامل');
-    await api.register(app.session.user, name, ui.register.reminders);
+    if (!ui.register.track) fail('اختر مسارك');
+    await api.register(app.session.user, { ...ui.register, name });
     await startSession(app.session.user);
   },
   'go-to'(id) {
     const target = $(id);
     for (let d = target; d; d = d.parentElement?.closest('details')) if (d.tagName === 'DETAILS') d.open = true;
+    if (!target) return;
     target.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
   },
   async 'toggle-lesson'(id) {
@@ -552,6 +554,13 @@ async function commitAds(list, changed, deletedId) {
 const changes = {
   async 'ad-image'(el) { if (el.files[0]) { ui.ad.image = await resizeImage(el.files[0]); render(); } },
   async logo(el) { if (el.files[0]) { ui.front.logo = await squareImage(el.files[0], 240); render(); } },
+  async 'my-track'(el) {
+    const { student } = app.session;
+    await api.setTrack(student.id, el.value);
+    student.track = el.value;
+    done(`مسارك الآن: ${TRACKS[el.value]}`);
+  },
+  step(el) { if (el.value) actions['go-to'](el.value); },
   async reminders(el) {
     await api.setReminders(app.session.user.uid, el.checked);
     app.session.account.reminders = el.checked;
@@ -591,7 +600,7 @@ document.addEventListener('click', e => {
 function readBound(el) {
   const path = el.dataset.bind;
   if (el.type === 'radio' && !el.checked) return;
-  setPath(path, el.type === 'checkbox' ? el.checked : el.type === 'radio' ? Number(el.value) : el.value);
+  setPath(path, el.type === 'checkbox' ? el.checked : el.type === 'radio' && el.value !== '' && !isNaN(el.value) ? Number(el.value) : el.value);
   if (path.startsWith('answers.')) localStorage.setItem(answersKey(), JSON.stringify(ui.answers));
 }
 document.addEventListener('input', e => {

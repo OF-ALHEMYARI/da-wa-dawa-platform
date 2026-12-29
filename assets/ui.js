@@ -6,7 +6,7 @@ export const $ = id => document.getElementById(id);
 
 // app: بيانات من الخادم. ui: ما يكتبه المستخدم ويختاره.
 export const app = { ready: false, site: null, session: null, keys: {}, data: {} };
-export const ui = { tab: '', last: {}, preview: false, auth: { mode: '', email: '' }, register: { name: '', reminders: true }, answers: {}, sections: {}, lessons: {}, lecture: null, ad: null,
+export const ui = { tab: '', last: {}, preview: false, auth: { mode: '', email: '' }, register: { name: '', reminders: true, track: '' }, answers: {}, sections: {}, lessons: {}, lecture: null, ad: null,
   person: null, grades: {}, remind: { session: '', text: null }, settings: null, front: null, accountSearch: '' };
 
 export const isOwner = () => Boolean(app.session?.role?.owner);

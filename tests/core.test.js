@@ -94,3 +94,18 @@ test('البحث يتجاهل الهمزات والتشكيل', () => {
   assert.equal(Core.searchKey(' أَحمد  الآنسة '), Core.searchKey('احمد الانسه'));
   assert(Core.searchKey('مصطفى').includes(Core.searchKey('مصطفي')));
 });
+
+test('مسار واحد: تُحسب النسبة منه وحده، وخطوات المسار وموضعه بالتاريخ', () => {
+  const sec = (id, lessons) => ({ id, title: `قسم ${id}`, state: 'open', programWeight: 50, inPersonWeight: 70, onlineWeight: 30, lessons });
+  const program = { sections: [sec('1', [{ id: 'a', title: 'أ', date: '2027-01-14' }, { id: 'b', title: 'ب', date: '2027-01-19' }]), sec('2', [{ id: 'c', title: 'ج', date: '' }])],
+    lectures: { L: { id: 'L', sectionId: '1', title: 'م', date: '2027-01-16', questions: [{ id: 'q', type: 'mcq' }] } } };
+  const student = { lessons: { a: true, b: true }, answers: {}, grades: {}, essays: {} };
+  const pct = track => Core.studentMetrics(program, { L: { q: 0 } }, { ...student, track }).overallPct;
+  assert.equal(pct('online'), 50); assert.equal(pct('inPerson'), 0); assert.equal(pct('both'), 15); assert.equal(pct(undefined), 15);
+  const steps = Core.trackSteps(program, student);
+  assert.deepEqual(steps.map(s => [s.id, s.kind, s.n, s.done]), [['a', 'online', 1, true], ['L', 'inPerson', 1, false], ['b', 'online', 2, true], ['c', 'online', 3, false]]);
+  assert.deepEqual(Core.trackSteps(program, { ...student, track: 'inPerson' }).map(s => s.id), ['L']);
+  assert.equal(Core.trackPosition(steps, 'online', '2027-01-20').step.id, 'b');
+  assert.deepEqual([Core.trackPosition(steps, 'online', '2027-01-01')].map(p => [p.step.id, p.started]), [['a', false]]);
+  assert.equal(Core.trackPosition([], 'online', '2027-01-01'), null);
+});

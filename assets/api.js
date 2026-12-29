@@ -105,14 +105,15 @@ async function claimOwnership(user, email, registered) {
 const outline = plan => plan.sections.filter(s => s.state !== 'hidden').map(s => s.title);
 
 // ==================== الطالب ====================
-export async function register(user, name, reminders) {
-  const student = { name, active: true, answers: {}, essays: {}, lessons: {}, grades: {} };
+export async function register(user, { name, reminders, track }) {
+  const student = { name, track, active: true, answers: {}, essays: {}, lessons: {}, grades: {} };
   await commit(b => {
     b.set(`students/${user.uid}`, student);
     b.set(`accounts/${user.uid}`, { email: user.email, reminders, joined: fb.serverTimestamp() });
   });
 }
 export const setReminders = (userId, reminders) => fb.updateDoc(ref(`accounts/${userId}`), { reminders });
+export const setTrack = (id, track) => fb.updateDoc(ref(`students/${id}`), { track });
 export const setLesson = (student, lessonId, done) => fb.updateDoc(ref(`students/${student.id}`),
   { [`lessons.${lessonId}`]: done });
 
@@ -124,6 +125,7 @@ export async function submitLecture(student, lecture, answers) {
     b.update(`students/${student.id}`, {
       last: lecture.id,
       [`answers.${lecture.id}`]: mcq,
+      [`times.${lecture.id}`]: fb.serverTimestamp(),
       ...Object.fromEntries(Object.entries(essays).map(([q, id]) => [`essays.${q}`, id]))
     });
     for (const [questionId, id] of Object.entries(essays)) {

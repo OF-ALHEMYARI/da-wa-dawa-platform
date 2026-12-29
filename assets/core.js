@@ -84,6 +84,31 @@ export const sectionLectures = (program, sectionId) => Object.values(program.lec
   .filter(l => l.sectionId === sectionId)
   .sort((a, b) => (a.date || '9').localeCompare(b.date || '9') || a.title.localeCompare(b.title, 'ar'));
 
+// ---------- مسار الطالب ----------
+export const TRACKS = { both: 'حضوري وأونلاين', inPerson: 'حضوري', online: 'أونلاين' };
+// من سجل قبل إضافة الاختيار يُعد في المسارين
+export const trackOf = student => (student.track in TRACKS ? student.track : 'both');
+export const follows = (student, kind) => trackOf(student) === 'both' || trackOf(student) === kind;
+
+// خطوات مسار الطالب بترتيبها: قسماً بعد قسم، ثم بالموعد. n رقم الدرس أو المحاضرة في مسارها
+export function trackSteps(program, student) {
+  const count = { online: 0, inPerson: 0 };
+  return program.sections.flatMap(sec => {
+    const lessons = follows(student, 'online') ? sec.lessons.map(l => ({ kind: 'online', id: l.id, title: l.title, date: l.date, time: l.time,
+      target: `lesson_${l.id}`, done: Boolean(student.lessons[l.id]), todo: true })) : [];
+    const lectures = follows(student, 'inPerson') ? sectionLectures(program, sec.id).map(l => ({ kind: 'inPerson', id: l.id, title: l.title, date: l.date, time: l.time,
+      target: `lec_${l.id}`, done: Boolean(student.answers[l.id]), todo: l.questions.length > 0 })) : [];
+    return [...lessons, ...lectures].sort((a, b) => (a.date || '9').localeCompare(b.date || '9'))
+      .map(s => ({ ...s, n: ++count[s.kind], section: sec.title, sectionId: sec.id, open: sec.state === 'open' }));
+  });
+}
+// أين وصل المسار اليوم: آخر موعد حلّ، وإن لم يبدأ بعد فأول موعد قادم
+export function trackPosition(steps, kind, today) {
+  const dated = steps.filter(s => s.kind === kind && s.date).sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
+  const now = dated.findLast(s => s.date <= today);
+  return now ? { step: now, started: true } : dated[0] ? { step: dated[0], started: false } : null;
+}
+
 // ---------- محرك النسب ----------
 // درجة الاختيارات من مفتاح الإجابة، ودرجة النصي من grades بعد اعتماد الإدارة
 export function questionScore(student, keys, lecture, q) {
@@ -100,7 +125,9 @@ export function studentMetrics(program, keys, student) {
     const lectures = sectionLectures(program, sec.id).filter(l => l.questions.length);
     const inPerson = mean(lectures.map(l => mean(l.questions.map(q => questionScore(student, keys, l, q) ?? 0))));
     const online = mean(sec.lessons.map(l => (student.lessons[l.id] ? 100 : 0)));
-    const sectionTotal = (inPerson * sec.inPersonWeight + online * sec.onlineWeight) / 100;
+    // من التحق بمسار واحد تُحسب نسبته منه وحده
+    const sectionTotal = !follows(student, 'online') ? inPerson : !follows(student, 'inPerson') ? online
+      : (inPerson * sec.inPersonWeight + online * sec.onlineWeight) / 100;
     total += sectionTotal * sec.programWeight;
     weights += sec.programWeight;
     return { sectionId: sec.id, inPersonPct: round1(inPerson), onlinePct: round1(online), sectionTotalPct: round1(sectionTotal) };
