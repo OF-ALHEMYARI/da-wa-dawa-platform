@@ -1,10 +1,10 @@
 // التشغيل: العرض، الأحداث، والإجراءات.
 import * as api from './api.js';
-import { buildLecture, gradesCsv, html, lectureToForm, newContest, newLecture, newQuestion, clampPct, normalizeEmail, parseGrade, reminderText, safeUrl, TRACKS, upcomingSessions } from './core.js';
+import { buildLecture, gradesCsv, html, lectureToForm, newContest, newLecture, newQuestion, clampPct, normalizeEmail, parseGrade, parsePages, reminderText, safeUrl, TRACKS, upcomingSessions } from './core.js';
 import { $, app, can, getPath, isOwner, isStaff, saveAs, setPath, siteUrl, texts, toast, today, ui, loading } from './ui.js';
 import { DEFAULT_LOGO } from './defaults.js';
 import { landingView, registerView, studentView, verifyView } from './views-public.js';
-import { answerKeys, blankPerson, contestRanking, frontDraft, LIVE, myGroups, myTabs, navView, PERMS, personFrom, presetPerms, requestAlert, requestList, subnavView } from './views-staff.js';
+import { answerKeys, blankPerson, bookLessons, contestRanking, frontDraft, LIVE, myGroups, myTabs, navView, PERMS, personFrom, presetPerms, requestAlert, requestList, subnavView } from './views-staff.js';
 import { mountBook, mountTilt, turn } from './book.js';
 import { startActivity, stopActivity } from './activity.js';
 
@@ -231,18 +231,28 @@ async function resizeImage(file) {
   return canvas.toDataURL('image/jpeg', 0.4);
 }
 
+async function openPdf(bytes) {
+  const { PDFDocument } = await import('./vendor/pdf-lib.js');
+  return PDFDocument.load(bytes).catch(() => fail('تعذرت قراءة الملف. قد يكون محمياً أو ليس PDF'));
+}
+// numbers: ترتيب الصفحات في الملف، ويبدأ من 1
+async function takePages(source, numbers) {
+  const count = source.getPageCount();
+  if (numbers.some(n => n < 1 || n > count)) fail(`أدخل صفحات بين 1 و ${count}`);
+  const target = await source.constructor.create();
+  (await target.copyPages(source, numbers.map(n => n - 1))).forEach(page => target.addPage(page));
+  return target.save();
+}
 async function cutPdf(file, from, to) {
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (!from && !to) return bytes;
-  const { PDFDocument } = await import('./vendor/pdf-lib.js');
-  const source = await PDFDocument.load(bytes).catch(() => fail('تعذرت قراءة الملف. قد يكون محمياً أو ليس PDF'));
-  const count = source.getPageCount();
   const first = from || 1, last = to || first;
-  if (first > last || last > count) fail(`أدخل صفحات بين 1 و ${count}`);
-  const target = await PDFDocument.create();
-  const pages = await target.copyPages(source, Array.from({ length: last - first + 1 }, (_, i) => first - 1 + i));
-  pages.forEach(p => target.addPage(p));
-  return target.save();
+  if (first > last) fail('رقم أول صفحة أكبر من رقم آخر صفحة');
+  return takePages(await openPdf(bytes), Array.from({ length: last - first + 1 }, (_, i) => first + i));
+}
+function uploadPages(bytes, title) {
+  if (bytes.length > FILE_LIMIT) fail(`صفحات «${title}» أكبر من 5 م.ب. اختر صفحات أقل أو نسخة أخف`);
+  return api.uploadFile(bytes, `${title.replace(/[\\/:*?"<>|]/g, ' ').slice(0, 60)}.pdf`);
 }
 
 // ==================== الإجراءات ====================
@@ -383,10 +393,32 @@ const actions = {
     const from = Number($(`${path}.from`).value), to = Number($(`${path}.to`).value);
     toast('جارٍ تجهيز الصفحات ورفعها…');
     const bytes = await cutPdf(file, from, to);
-    if (bytes.length > FILE_LIMIT) fail('حجم الصفحات أكبر من 5 م.ب. اختر صفحات أقل أو نسخة أخف');
-    const title = (getPath(path).title || 'الدرس').trim().replace(/[\\/:*?"<>|]/g, ' ').slice(0, 60);
-    getPath(path).file = await api.uploadFile(bytes, `${title}.pdf`);
+    getPath(path).file = await uploadPages(bytes, (getPath(path).title || 'الدرس').trim());
     done('رُفعت الصفحات. احفظ التغييرات لتظهر');
+  },
+  async 'share-book'() {
+    const file = $('bookFile').files[0];
+    if (!file) fail('اختر ملف الكتاب أولاً');
+    const before = Number(ui.book.before) || 0;
+    const jobs = bookLessons().map(({ id, title }) => ({ id, title, text: (ui.book.pages[id] || '').trim() })).filter(job => job.text);
+    if (!jobs.length) fail('اكتب صفحات درس واحد على الأقل');
+    for (const job of jobs) job.pages = parsePages(job.text) || fail(`صفحات «${job.title}» غير مفهومة. اكتبها هكذا: 3-26، 86-98`);
+    toast('جارٍ قراءة الكتاب…');
+    const source = await openPdf(new Uint8Array(await file.arrayBuffer()));
+    const count = source.getPageCount();
+    const outside = jobs.find(job => job.pages.some(n => n + before > count));
+    if (outside) fail(`صفحات «${outside.title}» خارج الملف، فعدد صفحاته ${count}`);
+    const files = new Map();
+    for (const [i, { id, title, text, pages }] of jobs.entries()) {
+      toast(`جارٍ رفع صفحات الدرس ${i + 1} من ${jobs.length}…`);
+      const bytes = await takePages(source, pages.map(n => n + before));
+      files.set(id, { ...await uploadPages(bytes, title), pages: text });
+    }
+    const result = await api.setLessonFiles(files);
+    // دروس يعدّلها الآن ولم يحفظها: يصلها الملف وتبقى تعديلاته
+    for (const lesson of Object.values(ui.lessons).flat()) if (files.has(lesson.id)) lesson.file = files.get(lesson.id);
+    ui.book = null;
+    await contentChanged(result, `رُفعت صفحات الدروس: ${files.size}`);
   },
   'remove-file'(path) { getPath(path).file = null; render(); },
 

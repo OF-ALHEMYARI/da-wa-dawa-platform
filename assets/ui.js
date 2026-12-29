@@ -7,7 +7,7 @@ export const $ = id => document.getElementById(id);
 // app: بيانات من الخادم. ui: ما يكتبه المستخدم ويختاره.
 export const app = { ready: false, site: null, session: null, keys: {}, data: {} };
 export const ui = { tab: '', last: {}, preview: false, auth: { mode: '', email: '' }, register: { name: '', reminders: true, track: '' }, answers: {}, sections: {}, lessons: {}, lecture: null, ad: null,
-  person: null, contest: null, grades: {}, remind: { session: '', text: null }, settings: null, front: null, list: { search: '', track: '', sort: 'name' } };
+  person: null, contest: null, book: null, grades: {}, remind: { session: '', text: null }, settings: null, front: null, list: { search: '', track: '', sort: 'name' } };
 
 export const isOwner = () => Boolean(app.session?.role?.owner);
 export const can = perm => isOwner() || Boolean(app.session?.role?.perms.some(p => p === perm || p === 'admin'));
@@ -48,7 +48,7 @@ export const button = (action, label, { id = '', kind = '', small = false, disab
   <button type="button" class="btn ${kind && `btn-${kind}`} ${small ? 'btn-sm' : ''}" data-action="${action}" data-id="${id}" data-extra="${extra}" ${disabled && html`disabled`}>${label}</button>`;
 export const linkButton = (url, label, kind = '') => safeUrl(url) && html`
   <a class="btn btn-sm ${kind && `btn-${kind}`}" href="${safeUrl(url)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
-export const fileButton = file => file && button('download', `صفحات الكتاب (PDF، ${formatSize(file.size)})`,
+export const fileButton = file => file && button('download', `صفحات الكتاب ${file.pages ? `${file.pages} ` : ''}(PDF، ${formatSize(file.size)})`,
   { id: file.id, extra: `${file.parts}|${file.name}`, small: true, kind: 'outline' });
 export const pill = (kind, text) => html`<span class="pill pill-${kind}">${text}</span>`;
 const ICONS = {
