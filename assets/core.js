@@ -90,14 +90,17 @@ export function buildProgram(plan, lectures) {
       essayIds: lec.questions.filter(q => q.type === 'essay').map(q => q.id)
     };
   }
-  return { sections, lectures: published };
+  const program = { sections, lectures: published };
+  return { ...program, steps: stepRules(program) };
 }
 export const buildKey = lecture => Object.fromEntries(
   lecture.questions.filter(q => q.type === 'mcq').map(q => [q.id, q.correctIndex]));
 
 export const sectionLectures = (program, sectionId) => Object.values(program.lectures)
   .filter(l => l.sectionId === sectionId)
-  .sort((a, b) => (a.date || '9').localeCompare(b.date || '9') || a.title.localeCompare(b.title, 'ar'));
+  .sort((a, b) => byTime(a, b) || a.title.localeCompare(b.title, 'ar'));
+// ترتيب الدروس كما تُفتح للطالب: بالموعد، وما لا موعد له يأتي آخراً
+export const byTime = (a, b) => (a.date || '9').localeCompare(b.date || '9') || (a.time || '').localeCompare(b.time || '');
 
 // ---------- المشائخ ----------
 // دليل المشائخ في الخطة (plan.sheikhs)، ومعه كل شيخ كُتب اسمه في محاضرة ولم يُضف إلى الدليل. المفتاح اسمه بعد توحيد كتابته
@@ -123,17 +126,62 @@ export const TRACKS = { both: 'حضوري وأونلاين', inPerson: 'حضور
 export const trackOf = student => (student.track in TRACKS ? student.track : 'both');
 export const follows = (student, kind) => trackOf(student) === 'both' || trackOf(student) === kind;
 
-// خطوات مسار الطالب بترتيبها: قسماً بعد قسم، ثم بالموعد. n رقم الدرس أو المحاضرة في مسارها
+// الخطوات بترتيبها: قسماً بعد قسم، ثم بالموعد. prev: الخطوة التي يجب إكمالها قبلها.
+// دروس القسم المنتهي لا تُغلق ولا توقف ما بعدها، لأن الإجابة عنها لم تعد ممكنة
+function orderedSteps(program, track) {
+  let last = null;
+  return program.sections.flatMap(sec => [
+    ...(track === 'inPerson' ? [] : sec.lessons.map(item => ({ kind: 'online', item }))),
+    ...(track === 'online' ? [] : sectionLectures(program, sec.id).map(item => ({ kind: 'inPerson', item })))
+  ].sort((a, b) => byTime(a.item, b.item)).map(({ kind, item }) => {
+    const open = sec.state === 'open', prev = open ? last : null;
+    const step = { kind, id: item.id, title: item.title, date: item.date, time: item.time, target: `${kind === 'online' ? 'lesson' : 'lec'}_${item.id}`,
+      // المحاضرة ذات الأسئلة تكتمل بإرسال إجاباتها، وما سواها بزر الإكمال
+      press: kind === 'online' || !item.questions.length, ready: kind === 'inPerson' || Boolean(safeUrl(item.url) || item.file),
+      at: item.date ? Date.parse(`${item.date}T${item.time || '00:00'}:00+03:00`) : 0, section: sec.title, sectionId: sec.id, open, prev };
+    if (open) last = step;
+    return step;
+  }));
+}
+// نسخة مختصرة من الترتيب تقرؤها القواعد في firestore.rules، فيُمنع التجاوز في الخادم أيضاً.
+// لكل خطوة: موعدها، وهل تكتمل بالزر، وهل يلزم فتحها أولاً، ثم معرّف ما يسبقها في كل مسار
+function stepRules(program) {
+  const steps = {};
+  for (const track of Object.keys(TRACKS)) for (const s of orderedSteps(program, track)) {
+    if (s.open) (steps[s.id] ??= { at: s.at, press: s.press, start: s.kind === 'online', prev: {} }).prev[track] = s.prev?.id || '';
+  }
+  return steps;
+}
+export const isDone = (student, id) => Boolean(student.answers[id] || student.lessons[id]);
+// خطوات الطالب. n رقم الدرس أو المحاضرة في مسارها، و locked: لم يكمل ما قبلها
 export function trackSteps(program, student) {
   const count = { online: 0, inPerson: 0 };
-  return program.sections.flatMap(sec => {
-    const lessons = follows(student, 'online') ? sec.lessons.map(l => ({ kind: 'online', id: l.id, title: l.title, date: l.date, time: l.time,
-      target: `lesson_${l.id}`, done: Boolean(student.lessons[l.id]), todo: true })) : [];
-    const lectures = follows(student, 'inPerson') ? sectionLectures(program, sec.id).map(l => ({ kind: 'inPerson', id: l.id, title: l.title, date: l.date, time: l.time,
-      target: `lec_${l.id}`, done: Boolean(student.answers[l.id]), todo: l.questions.length > 0 })) : [];
-    return [...lessons, ...lectures].sort((a, b) => (a.date || '9').localeCompare(b.date || '9'))
-      .map(s => ({ ...s, n: ++count[s.kind], section: sec.title, sectionId: sec.id, open: sec.state === 'open' }));
+  return orderedSteps(program, trackOf(student)).map(s => {
+    const done = isDone(student, s.id);
+    return { ...s, n: ++count[s.kind], done, locked: !done && Boolean(s.prev) && !isDone(student, s.prev.id) };
   });
+}
+// الخطوة التي يقف عندها الطالب: أول مفتوحة لم يكملها
+export const currentStep = steps => steps.find(s => s.open && !s.done && !s.locked);
+// دروس مفتوحة حان موعدها أو بلا موعد، ولا رابط لها ولا صفحات: لا يستطيع أحد إكمالها فيتوقف الطلاب عندها
+export const blockingLessons = (program, now) => orderedSteps(program, 'online').filter(s => s.open && !s.ready && s.at <= now);
+export const lockedText = step => `${step.kind === 'online' ? 'الدرس مغلق' : 'المحاضرة مغلقة'} حتى تكمل «${step.prev.title}»`;
+
+// أقل مدة بين فتح الدرس الأونلاين وإكماله، ويغيّرها المشرف من «الإعدادات»
+export const LESSON_MINUTES = 15;
+export const lessonMinutes = program => program.lessonMinutes ?? LESSON_MINUTES;
+const minutesText = n => (n === 1 ? 'دقيقة واحدة' : n === 2 ? 'دقيقتين' : `${n} ${n % 100 >= 3 && n % 100 <= 10 ? 'دقائق' : 'دقيقة'}`);
+// لماذا لا يستطيع إكمال هذه الخطوة الآن؟ نص فارغ إن كان يستطيع
+export function finishBlock(program, student, step, now) {
+  if (step.locked) return lockedText(step);
+  if (step.at > now) return `${step.kind === 'online' ? 'يبدأ الدرس' : 'تبدأ المحاضرة'} ${formatDate(step.date, step.time)}`;
+  if (step.kind !== 'online') return '';
+  if (!step.ready) return 'لم يُضف رابط الدرس ولا صفحاته بعد';
+  const opened = student.opened?.[step.id]?.toMillis(), wait = lessonMinutes(program);
+  if (!opened) return `افتح الدرس أولاً${wait ? `، ثم أكمله بعد ${minutesText(wait)} على الأقل` : ''}`;
+  // ثوانٍ زائدة لفرق الساعة بين الجهاز والخادم
+  const left = Math.ceil((Math.max(opened, step.at) + wait * 6e4 + (wait ? 5e3 : 0) - now) / 6e4);
+  return left > 0 ? `يُفتح الإكمال بعد ${minutesText(left)}` : '';
 }
 // أين وصل المسار اليوم: آخر موعد حلّ، وإن لم يبدأ بعد فأول موعد قادم
 export function trackPosition(steps, kind, today) {
@@ -299,11 +347,11 @@ export function toCsv(rows) {
 }
 export function gradesCsv(program, keys, students, emails = {}, activity = new Map()) {
   return toCsv([
-    ['المركز', 'الطالب', 'الإيميل', 'المسار', ...program.sections.map(s => `${s.title} (%)`), 'النسبة العامة (%)', 'أيام الدخول', 'مرات الدخول', 'الدقائق', 'آخر دخول'],
+    ['المركز', 'الطالب', 'الإيميل', 'المسار', ...program.sections.map(s => `${s.title} (%)`), 'النسبة العامة (%)', 'وصل إلى', 'أيام الدخول', 'مرات الدخول', 'الدقائق', 'آخر دخول'],
     ...rankStudents(program, keys, students).map(st => {
       const seen = activity.get(st.id), { days, visits, minutes } = activitySummary(seen);
       return [st.rank, st.name, emails[st.id] || '', TRACKS[trackOf(st)], ...st.breakdown.map(b => b.sectionTotalPct), st.overallPct,
-        days, visits, minutes, seen ? `${dayDate(dayNumber(seen.last))} ${formatTime(seen.last)}` : ''];
+        currentStep(trackSteps(program, st))?.title || 'أكمل المتاح', days, visits, minutes, seen ? `${dayDate(dayNumber(seen.last))} ${formatTime(seen.last)}` : ''];
     })
   ]);
 }

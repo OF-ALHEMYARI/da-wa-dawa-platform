@@ -85,9 +85,10 @@ service cloud.firestore {
       allow get: if signedIn() && (resource.data.portalOpen == true || isStaff());
       allow create: if isOwner();
       allow update: if isOwner()
-        || (can('settings') && changed().hasOnly(['portalOpen', 'whatsappUrl']))
+        || (can('settings') && changed().hasOnly(['portalOpen', 'whatsappUrl', 'lessonMinutes'])
+            && request.resource.data.get('lessonMinutes', 0) is int)
         || (can('contests') && changed().hasOnly(['contests']) && request.resource.data.contests.size() <= 50)
-        || (can('content') && changed().hasOnly(['sections', 'lectures']))
+        || (can('content') && changed().hasOnly(['sections', 'lectures', 'steps']))
         || (can('remind') && changed().hasOnly(['notice'])
             && (request.resource.data.notice == null || text(request.resource.data.notice.text, 1000)));
     }
@@ -144,10 +145,10 @@ service cloud.firestore {
         && request.resource.data.answers == {} && request.resource.data.essays == {}
         && request.resource.data.lessons == {} && request.resource.data.grades == {};
       allow update: if (isUser(uid) && resource.data.active == true
-            && (changesLessonsOnly() || (changed().hasOnly(['track']) && validTrack())
+            && (validOpening() || validFinish() || (changed().hasOnly(['track']) && validTrack())
               || (changed().hasOnly(['answers', 'essays', 'last', 'times']) && validSubmission())))
         || (isOwner() && changed().hasOnly(['name', 'active']) && validName())
-        || (can('grades') && changed().hasOnly(['grades', 'track']) && validTrack());
+        || (can('grades') && changed().hasOnly(['grades', 'track', 'lessons', 'opened']) && validTrack());
     }
     // المسار الذي التحق به الطالب. من سجل قبل إضافة الاختيار بلا مسار، ويُعد في المسارين
     function validTrack() { return request.resource.data.get('track', 'both') in ['both', 'inPerson', 'online']; }
@@ -155,19 +156,50 @@ service cloud.firestore {
       let n = request.resource.data.name;
       return n is string && n.size() >= 2 && n.size() <= 60;
     }
-    function changesLessonsOnly() {
-      return changed().hasOnly(['lessons']) && request.resource.data.lessons.size() <= 200;
+    // ---------- ترتيب الدروس ----------
+    // steps في config/program: لكل درس مفتوح موعده وما يسبقه في كل مسار، ويكتبها buildProgram.
+    // خطة نُشرت قبل إضافة الترتيب لا تحوي steps، فتُعامل كما كانت حتى تُنشر من جديد
+    function published() { return get(/databases/$(db)/documents/config/program).data; }
+    function finished(id) { return id in resource.data.answers || resource.data.lessons.get(id, false) == true; }
+    // الدرس في مسار الطالب، وقد أكمل ما قبله
+    function unlocked(id) {
+      let prev = published().steps[id].prev[resource.data.get('track', 'both')];
+      return prev == '' || finished(prev) || finished(id);
+    }
+    // أول فتح للدرس الأونلاين، بوقت الخادم، ولا يتغير بعده
+    function validOpening() {
+      let after = request.resource.data;
+      return changed().hasOnly(['opened', 'step'])
+        && after.opened.diff(resource.data.get('opened', {})).affectedKeys().hasOnly([after.step])
+        && !(after.step in resource.data.get('opened', {}))
+        && after.opened[after.step] == request.time
+        && (!('steps' in published()) || (published().steps[after.step].start == true && unlocked(after.step)));
+    }
+    // إكمال درس واحد: بعد موعده، وبعد المدة المطلوبة من فتحه إن كان أونلاين. ولا يُلغى بعدها
+    function validFinish() {
+      return changed().hasOnly(['lessons', 'step']) && request.resource.data.lessons.size() <= 300
+        && (!('steps' in published()) || validStep(request.resource.data.step));
+    }
+    function validStep(id) {
+      let step = published().steps[id];
+      let wait = published().get('lessonMinutes', 15) * 60000;
+      return request.resource.data.lessons.diff(resource.data.lessons).affectedKeys().hasOnly([id])
+        && request.resource.data.lessons[id] == true
+        && step.press == true && unlocked(id)
+        && (step.start == false ? request.time.toMillis() >= step.at
+          : request.time.toMillis() >= step.at + wait && request.time.toMillis() >= resource.data.opened[id].toMillis() + wait);
     }
     // تُرسل إجابات المحاضرة مرة واحدة، ولا يمكن تعديلها أو حذفها بعد ذلك
     function validSubmission() {
       let after = request.resource.data;
       let lecture = after.last;
-      let program = get(/databases/$(db)/documents/config/program).data;
+      let program = published();
       let answers = after.answers.diff(resource.data.answers);
       let essays = after.essays.diff(resource.data.essays);
       return program.portalOpen == true
         && (!('times' in changed()) || (after.times.diff(resource.data.get('times', {})).affectedKeys().hasOnly([lecture])
           && after.times[lecture] == request.time))
+        && (!('steps' in program) || (unlocked(lecture) && request.time.toMillis() >= program.steps[lecture].at))
         && lecture in program.lectures && program.lectures[lecture].open == true
         && answers.addedKeys().hasOnly([lecture]) && answers.addedKeys().size() == 1
         && answers.changedKeys().size() == 0 && answers.removedKeys().size() == 0

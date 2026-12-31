@@ -1,7 +1,7 @@
 // ما يراه الزائر والمسجل الجديد والطالب.
-import { CRITERIA, follows, formatDate, hasContent, html, questionScore, sectionLectures, studentMetrics, trackOf, trackPosition, TRACKS, trackSteps } from './core.js';
+import { CRITERIA, currentStep, finishBlock, follows, formatDate, hasContent, html, lockedText, questionScore, studentMetrics, trackOf, trackPosition, TRACKS, trackSteps } from './core.js';
 import { landingView } from './landing.js';
-import { app, area, button, check, fileButton, getPath, input, lectureCard, linkButton, muted, pill, stat, texts, today, ui } from './ui.js';
+import { app, area, button, check, fileButton, getPath, icon, input, lectureCard, linkButton, muted, pill, stat, texts, today, ui } from './ui.js';
 
 const GOOGLE = html`<svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.7 1.2 9.2 3.6l6.9-6.9A23.9 23.9 0 0 0 24 0 24 24 0 0 0 2.6 13.2l8 6.2C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M47 24.6c0-1.6-.2-3.1-.4-4.6H24v9h12.9a11 11 0 0 1-4.8 7.2l7.7 6A23.8 23.8 0 0 0 47 24.6z"/><path fill="#FBBC05" d="M10.5 28.6a14.5 14.5 0 0 1 0-9.2l-8-6.2a24 24 0 0 0 0 21.6l8-6.2z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.2 1.5-5 2.3-8.2 2.3-6.3 0-11.6-4.2-13.5-9.9l-8 6.2A24 24 0 0 0 24 48z"/></svg>`;
 
@@ -92,8 +92,7 @@ export function studentView(preview) {
 
   const m = studentMetrics(program, app.keys, student);
   const steps = trackSteps(program, student);
-  // خطوته التالية: أول ما لم يكمله في قسم مفتوح
-  const next = steps.find(s => s.open && s.todo && !s.done);
+  const next = currentStep(steps);
   return html`${!preview && googleNotice()}
     ${preview && html`<p class="notice">هذه معاينة لما يراه الطالب، ولا يُحفظ منها شيء. ${!program.portalOpen && 'صفحة الطلاب مخفية عنهم الآن.'}</p>`}
     ${program.notice && html`<section class="notice-card"><strong>تنبيه من الإدارة</strong><p class="pre">${program.notice.text}</p></section>`}
@@ -104,7 +103,7 @@ export function studentView(preview) {
     </section>
     ${positionView(student, steps, next)}
     ${contestsCard(program, student)}
-    ${program.sections.map((sec, i) => sectionView(program, student, sec, m.breakdown[i], i, sec.id === next?.sectionId, preview))}
+    ${program.sections.map((sec, i) => sectionView(program, student, sec, m.breakdown[i], i, steps, next, preview))}
     ${adsView()}
     ${!preview && html`<section class="card"><h2>إعداداتي</h2>
       <div class="field"><label for="myTrack">مساري</label><select id="myTrack" data-change="my-track">${Object.entries(TRACKS).map(([id, label]) => html`<option value="${id}" ${id === trackOf(student) && html`selected`}>${label}</option>`)}</select></div>
@@ -121,11 +120,12 @@ function positionView(student, steps, next) {
   return html`<section class="card position"><h2>أين وصل المسار؟</h2>
     ${places.map(({ kind, at: { step, started } }) => html`<p>${started ? html`${KIND[kind][0]} الآن في ${stepName(step)}` : html`يبدأ ${KIND[kind][0]} ${formatDate(step.date, step.time)}. أوله ${stepName(step)}`}</p>`)}
     <p>${next ? html`وأنت في ${stepName(next)}` : 'وأنت أنجزت كل المتاح حالياً، بارك الله فيك.'}</p>
+    ${muted('تُفتح الدروس بالترتيب: يُفتح كل درس بعد أن تكمل الذي قبله.')}
     <div class="actions">${next && button('go-to', steps.some(s => s.done) ? 'واصل من حيث توقفت' : 'ابدأ من أول المسار', { id: next.target })}
-      ${current && current.id !== next?.id && button('go-to', 'انتقل إلى الموضع الحالي', { id: current.target, kind: 'outline' })}</div>
-    <div class="field"><label for="pickStep">أو اختر من أين تبدأ</label><select id="pickStep" data-change="step"><option value="">اختر درساً أو محاضرة</option>
+      ${current && !current.locked && current.id !== next?.id && button('go-to', 'انتقل إلى الموضع الحالي', { id: current.target, kind: 'outline' })}</div>
+    <div class="field"><label for="pickStep">أو انتقل إلى درس مفتوح</label><select id="pickStep" data-change="step"><option value="">اختر درساً أو محاضرة</option>
       ${[...new Set(steps.map(s => s.section))].map(section => html`<optgroup label="${section}">${steps.filter(s => s.section === section).map(s => html`
-        <option value="${s.target}">${KIND[s.kind][1]} ${s.n}: ${s.title}${s.done ? ' ✓' : ''}</option>`)}</optgroup>`)}</select></div></section>`;
+        <option value="${s.target}">${s.locked && '🔒 '}${KIND[s.kind][1]} ${s.n}: ${s.title}${s.done ? ' ✓' : ''}</option>`)}</optgroup>`)}</select></div></section>`;
 }
 
 function contestsCard(program, student) {
@@ -136,38 +136,48 @@ function contestsCard(program, student) {
       : html`<p class="muted">${c.to && `تنتهي ${formatDate(c.to)}. `}الترتيب بـ${c.order.map(key => CRITERIA[key].label).join('، ثم ')}.</p>`}</div>`)}</section>`;
 }
 
-function sectionView(program, student, sec, pct, index, expanded, preview) {
+function sectionView(program, student, sec, pct, index, steps, next, preview) {
   const title = html`<span class="section-number">${index + 1}</span><span class="grow">${sec.title}</span>`;
   if (!hasContent(sec)) return html`<section class="card section-row locked">${title}${pill('locked', 'قريباً')}</section>`;
-  const lectures = follows(student, 'inPerson') ? sectionLectures(program, sec.id) : [];
-  const lessons = follows(student, 'online') ? sec.lessons : [];
+  const [lectures, lessons] = ['inPerson', 'online'].map(kind => steps.filter(s => s.kind === kind && s.sectionId === sec.id));
   return html`
-    <details class="card section" id="sec_${sec.id}" ${expanded && html`open`}>
+    <details class="card section" id="sec_${sec.id}" ${sec.id === next?.sectionId && html`open`}>
       <summary class="section-row">${title}${sec.state === 'done' && pill('locked', 'انتهى')}<span class="accent">${pct.sectionTotalPct}%</span></summary>
       ${trackOf(student) === 'both' && html`<div class="grid-3 mt">${stat(`${pct.sectionTotalPct}%`, 'إنجاز القسم')}${stat(`${pct.inPersonPct}%`, 'المحاضرات')}${stat(`${pct.onlinePct}%`, 'الأونلاين')}</div>`}
       ${!lectures.length && !lessons.length && muted('لا شيء في مسارك في هذا القسم بعد.')}
-      ${lectures.length > 0 && html`<h3>المحاضرات الحضورية</h3>${lectures.map(l => lectureView(student, l, preview))}`}
-      ${lessons.length > 0 && html`<h3>الدروس الأونلاين</h3>${lessons.map(l => {
-        const done = Boolean(student.lessons[l.id]);
-        return html`<div class="lesson" id="lesson_${l.id}">
-          <div class="grow"><strong>${l.title}</strong>${l.date && html`<br><small class="muted">${formatDate(l.date, l.time)}</small>`}</div>
-          <div class="actions">${linkButton(l.url, 'فتح الدرس')}${fileButton(l.file)}
-            <button type="button" class="btn btn-sm ${done ? '' : 'btn-outline'}" data-action="toggle-lesson" data-id="${l.id}" aria-pressed="${done}" ${(preview || sec.state !== 'open') && html`disabled`}>${done ? 'أكملته ✓' : 'أكملت الدرس'}</button></div>
-        </div>`;
-      })}`}
+      ${lectures.length > 0 && html`<h3>المحاضرات الحضورية</h3>${lectures.map(s => (s.locked ? lockedView(s) : lectureView(program, student, s, preview)))}`}
+      ${lessons.length > 0 && html`<h3>الدروس الأونلاين</h3>${lessons.map(s => (s.locked ? lockedView(s) : lessonView(program, student, s, sec.lessons.find(l => l.id === s.id), preview)))}`}
     </details>`;
 }
 
-function lectureView(student, lec, preview) {
-  const given = student.answers[lec.id];
-  const status = !lec.questions.length ? '' : given ? pill('open', 'أجبت ✓') : lec.open ? pill('pending', `${lec.questions.length} أسئلة`) : pill('locked', 'انتهى وقت الإجابة');
+// درس لم يكمل ما قبله: عنوانه فقط، والضغط عليه يُظهر الإشعار
+const lockedView = s => html`<button type="button" class="step-locked" id="${s.target}" data-action="locked" data-id="${s.id}">${icon('lock')}
+  <span class="grow"><strong>${s.title}</strong>${s.date && html`<small>${formatDate(s.date, s.time)}</small>`}<small>${lockedText(s)}</small></span>${pill('locked', s.kind === 'online' ? 'مغلق' : 'مغلقة')}</button>`;
+// زر الإكمال. ما يمنعه الآن مكتوب تحته، ويظهر إشعاراً عند الضغط
+function finishView(program, student, s, preview) {
+  if (s.done) return pill('open', s.kind === 'online' ? 'أكملته ✓' : 'أكملتها ✓');
+  if (!s.open) return pill('locked', 'انتهى');
+  const reason = finishBlock(program, student, s, Date.now());
+  return html`${button('finish-step', s.kind === 'online' ? 'أكملت الدرس' : 'أكملت المحاضرة', { id: s.id, small: true, kind: reason ? 'outline' : '', disabled: preview })}${reason && html`<small class="muted step-note">${reason}</small>`}`;
+}
+const lessonView = (program, student, s, lesson, preview) => html`<div class="lesson" id="${s.target}" data-lesson="${s.id}">
+  <div class="grow"><strong>${s.title}</strong>${s.date && html`<br><small class="muted">${formatDate(s.date, s.time)}</small>`}</div>
+  <div class="actions">${linkButton(lesson.url, 'فتح الدرس', '', 'open-lesson')}${fileButton(lesson.file)}${finishView(program, student, s, preview)}</div></div>`;
+
+function lectureView(program, student, s, preview) {
+  const lec = program.lectures[s.id], given = student.answers[lec.id];
+  // أسئلة المحاضرة تظهر عند بدايتها
+  const early = s.at > Date.now(), canAnswer = lec.open && !early;
+  const status = !lec.questions.length ? s.done && pill('open', 'أكملتها ✓') : given ? pill('open', 'أجبت ✓') : lec.open ? pill('pending', `${lec.questions.length} أسئلة`) : pill('locked', 'انتهى وقت الإجابة');
   return html`
     <details class="q-block" id="lec_${lec.id}">
       <summary><span class="grow">${lec.title}${lec.date && html`<br><small class="muted">${formatDate(lec.date, lec.time)}</small>`}</span>${status}</summary>
       ${lectureCard(lec)}
       ${lec.file && html`<div class="actions">${fileButton(lec.file)}</div>`}
-      ${lec.questions.map((q, i) => given ? answeredView(student, lec, q, i) : lec.open && questionView(lec, q, i))}
-      ${!given && lec.open && lec.questions.length > 0 && html`<div class="actions">${button('submit-answers', 'إرسال الإجابات', { id: lec.id, disabled: preview })}
+      ${lec.questions.map((q, i) => given ? answeredView(student, lec, q, i) : canAnswer && questionView(lec, q, i))}
+      ${!given && lec.open && early && lec.questions.length > 0 && muted(`تظهر الأسئلة عند بداية المحاضرة: ${formatDate(lec.date, lec.time)}.`)}
+      ${!lec.questions.length && html`<div class="actions">${finishView(program, student, s, preview)}</div>`}
+      ${!given && canAnswer && lec.questions.length > 0 && html`<div class="actions">${button('submit-answers', 'إرسال الإجابات', { id: lec.id, disabled: preview })}
         <small class="muted">تُرسل مرة واحدة ولا يمكن تعديلها.</small></div>`}
     </details>`;
 }

@@ -1,6 +1,6 @@
 // التشغيل: العرض، الأحداث، والإجراءات.
 import * as api from './api.js';
-import { buildLecture, gradesCsv, html, newQuestion, clampPct, normalizeEmail, parseGrade, parsePages, reminderText, safeUrl, searchKey, sheikhInLecture, TRACKS, upcomingSessions } from './core.js';
+import { buildLecture, currentStep, finishBlock, gradesCsv, html, newQuestion, clampPct, lockedText, normalizeEmail, parseGrade, parsePages, reminderText, safeUrl, searchKey, sheikhInLecture, TRACKS, trackSteps, upcomingSessions } from './core.js';
 import { $, app, can, icon, getPath, isOwner, isStaff, saveAs, setPath, siteUrl, texts, toast, today, ui, loading } from './ui.js';
 import { DEFAULT_LOGO, defaultTexts } from './defaults.js';
 import { publicView, registerView, studentView, verifyView } from './views-public.js';
@@ -192,6 +192,8 @@ async function startSession(user) {
   render();
   if (app.session?.student?.active) startActivity(user.uid); else stopActivity();
   if (app.session && isStaff() && !app.error) await run(() => route());
+  // خطة نُشرت قبل ترتيب الدروس: تُنشر من جديد مرة واحدة، فتبدأ القواعد بفرض الترتيب
+  if (app.program && !app.program.steps && can('content')) api.changeContent(() => {}).then(async () => { app.program = await api.loadProgram(); }).catch(console.error);
   checkRequests();
 }
 // من فتح رابط التفعيل ثم عاد إلى الصفحة يدخل مباشرة
@@ -300,6 +302,23 @@ function uploadPages(bytes, title) {
   return api.uploadFile(bytes, `${title.replace(/[\\/:*?"<>|]/g, ' ').slice(0, 60)}.pdf`);
 }
 
+// ==================== مسار الطالب ====================
+// في المعاينة لا يوجد طالب، فتُعرض خطوات من لم يبدأ بعد
+const mySteps = () => trackSteps(app.program, app.session.student || { answers: {}, lessons: {} });
+const myStep = id => mySteps().find(s => s.id === id);
+function nextText() {
+  const next = currentStep(mySteps());
+  return next ? `المفتوح لك الآن: «${next.title}»` : 'أكملت كل المتاح حالياً';
+}
+async function lessonOpened(el) {
+  const { student } = app.session, id = el.closest('[data-lesson]')?.dataset.lesson, step = id && student && myStep(id);
+  if (!step?.open || step.done || step.locked || student.opened?.[id]) return;
+  await api.openLesson(student.id, id);
+  const now = Date.now();
+  (student.opened ??= {})[id] = { toMillis: () => now };
+  render();
+}
+
 // ==================== الإجراءات ====================
 const actions = {
   'toggle-theme'() {
@@ -356,16 +375,22 @@ const actions = {
     if (!target) return;
     target.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
   },
-  async 'toggle-lesson'(id) {
+  locked: id => toast(lockedText(myStep(id))),
+  // يُسجَّل أول فتح للدرس من رابطه أو من صفحاته، والرابط نفسه يعمل في كل حال
+  'open-lesson': (_, el) => lessonOpened(el),
+  async 'finish-step'(id) {
     const { student } = app.session;
-    const next = !student.lessons[id];
-    await api.setLesson(student, id, next);
-    student.lessons[id] = next;
-    render();
+    const reason = finishBlock(app.program, student, myStep(id), Date.now());
+    if (reason) fail(reason);
+    await api.finishStep(student.id, id);
+    student.lessons[id] = true;
+    done(`بارك الله فيك. ${nextText()}`);
   },
   async 'submit-answers'(id) {
     const { student } = app.session;
     const lecture = app.program.lectures[id];
+    const reason = finishBlock(app.program, student, { ...myStep(id), locked: false }, Date.now());
+    if (reason) fail(reason);
     const given = ui.answers[id] || {};
     const answers = {};
     for (const [i, q] of lecture.questions.entries()) {
@@ -379,9 +404,10 @@ const actions = {
     localStorage.setItem(answersKey(), JSON.stringify(ui.answers));
     student.answers[id] = Object.fromEntries(lecture.mcqIds.map(q => [q, answers[q]]));
     app.keys = await api.loadStudentKeys(app.program, student);
-    done('وصلت إجاباتك، تقبل الله منك');
+    done(`وصلت إجاباتك، تقبل الله منك. ${nextText()}`);
   },
   async download(id, el) {
+    lessonOpened(el).catch(console.error);
     const [parts, ...name] = el.dataset.extra.split('|');
     saveAs(name.join('|'), await api.downloadFile({ id, parts: Number(parts) }));
   },
@@ -664,6 +690,15 @@ const actions = {
     s.active = !s.active;
     done(s.active ? 'فُعّل الحساب' : 'أُوقف الحساب');
   },
+  // إكمال درس عن الطالب، أو إلغاء إكماله. el.dataset.extra: الطالب
+  async 'set-step'(id, el) {
+    const [studentId, value] = el.dataset.extra.split('|'), s = byId(app.data.students, studentId), isDone = value === 'done';
+    if (!isDone && !confirm('إلغاء إكمال هذا الدرس؟ يُغلق ما بعده على الطالب حتى يكمله من جديد.')) return;
+    await api.setStep(s, id, isDone);
+    s.lessons[id] = isDone;
+    if (!isDone && s.opened) delete s.opened[id];
+    done(isDone ? 'حُسب الدرس مكتملاً، وفُتح ما بعده' : 'أُلغي الإكمال');
+  },
   async 'delete-student'(id) {
     const s = byId(app.data.students, id);
     if (!confirm(`حذف «${s.name}» وجميع إجاباته نهائياً؟`)) return;
@@ -674,12 +709,12 @@ const actions = {
     done('حُذف الحساب');
   },
   async 'save-settings'() {
-    const { registrationOpen, portalOpen, whatsappUrl } = ui.settings;
+    const { registrationOpen, portalOpen, whatsappUrl } = ui.settings, minutes = Math.round(clampPct(ui.settings.lessonMinutes));
     if (whatsappUrl && !safeUrl(whatsappUrl)) fail('رابط واتساب يجب أن يبدأ بـ https://');
-    const next = { registrationOpen, portalOpen, whatsappUrl: safeUrl(whatsappUrl) };
+    const next = { registrationOpen, portalOpen, whatsappUrl: safeUrl(whatsappUrl), lessonMinutes: minutes };
     await api.setSettings(next);
     app.site.registrationOpen = registrationOpen;
-    Object.assign(app.program, { portalOpen, whatsappUrl: next.whatsappUrl });
+    Object.assign(app.program, { portalOpen, whatsappUrl: next.whatsappUrl, lessonMinutes: minutes });
     done('حُفظت الإعدادات');
   },
   async 'save-front'() {
@@ -731,7 +766,11 @@ const changes = {
     const sheikh = sheikhs().find(s => s.key === el.value);
     if (sheikh) { Object.assign(ui.lecture, sheikhInLecture(sheikh)); render(); }
   },
-  step(el) { if (el.value) actions['go-to'](el.value); },
+  step(el) {
+    if (!el.value) return;
+    const step = myStep(el.value.slice(el.value.indexOf('_') + 1));
+    if (step?.locked) { el.value = ''; toast(lockedText(step)); } else actions['go-to'](el.value);
+  },
   async reminders(el) {
     await api.setReminders(app.session.user.uid, el.checked);
     app.session.account.reminders = el.checked;

@@ -114,8 +114,15 @@ export async function register(user, { name, reminders, track }) {
 }
 export const setReminders = (userId, reminders) => fb.updateDoc(ref(`accounts/${userId}`), { reminders });
 export const setTrack = (id, track) => fb.updateDoc(ref(`students/${id}`), { track });
-export const setLesson = (student, lessonId, done) => fb.updateDoc(ref(`students/${student.id}`),
-  { [`lessons.${lessonId}`]: done });
+// step: الخطوة التي يعدّلها الطالب، وبها تعرف القواعد ما تتحقق منه
+export const openLesson = (id, lessonId) => fb.updateDoc(ref(`students/${id}`), { step: lessonId, [`opened.${lessonId}`]: fb.serverTimestamp() });
+export const finishStep = (id, stepId) => fb.updateDoc(ref(`students/${id}`), { step: stepId, [`lessons.${stepId}`]: true });
+// من الإدارة: إكمال خطوة عن الطالب، أو إلغاء إكمالها فيعيد فتحها من جديد
+export function setStep(student, stepId, done) {
+  if (done) return fb.updateDoc(ref(`students/${student.id}`), { [`lessons.${stepId}`]: true });
+  const { [stepId]: _, ...opened } = student.opened || {};
+  return fb.updateDoc(ref(`students/${student.id}`), { [`lessons.${stepId}`]: false, opened });
+}
 
 // دخول الطالب ووقته (assets/activity.js)
 const readActivity = a => a && { ...a, last: a.last.toMillis() };
@@ -327,9 +334,9 @@ export const deleteStudent = student => commit(b => {
   b.delete(`activity/${student.id}`);
   Object.values(student.essays).forEach(id => b.delete(`essays/${id}`));
 });
-export const setSettings = ({ registrationOpen, portalOpen, whatsappUrl }) => commit(b => {
+export const setSettings = ({ registrationOpen, portalOpen, whatsappUrl, lessonMinutes }) => commit(b => {
   b.update('public/site', { registrationOpen });
-  b.update('config/program', { portalOpen, whatsappUrl });
+  b.update('config/program', { portalOpen, whatsappUrl, lessonMinutes });
 });
 export async function exportAll() {
   const names = ['students', 'accounts', 'activity', 'essays', 'lectures', 'keys', 'roles', 'requests', 'ads'];

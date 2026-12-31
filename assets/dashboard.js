@@ -1,5 +1,5 @@
 // الداشبورد: سجل الوحدات والنوافذ، والصفحة الواحدة التي تجمعها، والقائمة الجانبية والبحث.
-import { formatDate, html, lectureToForm, newContest, newLecture, searchKey, sheikhInLecture, upcomingSessions } from './core.js';
+import { blockingLessons, formatDate, html, lectureToForm, newContest, newLecture, searchKey, sheikhInLecture, upcomingSessions } from './core.js';
 import * as v from './views-staff.js';
 import { studentView } from './views-public.js';
 import { app, avatar, button, can, icon, isOwner, isStaff, loading, muted, today, ui } from './ui.js';
@@ -114,7 +114,8 @@ const tasks = () => [
   isOwner() && [data().requests.length, 'طلبات إضافة أشخاص تنتظر موافقتك', 'people'],
   can('grades') && [data().counts.graded, 'درجات تنتظر اعتمادك', 'essays'],
   can('teach') && [data().counts.pending, 'إجابات تنتظر التصحيح', 'essays'],
-  can('content') && [data().lectures.filter(l => !l.published).length, 'محاضرات تنتظر النشر', 'lectures']
+  can('content') && [data().lectures.filter(l => !l.published).length, 'محاضرات تنتظر النشر', 'lectures'],
+  can('content') && [blockingLessons(app.program, Date.now()).length, 'دروس مفتوحة بلا رابط ولا صفحات، ويتوقف الطلاب عندها', 'lessons']
 ].filter(t => t && t[0] > 0);
 const taskList = () => tasks().map(([n, text, id]) => html`<button type="button" class="task" data-action="tab" data-id="${id}"><span class="medal-number">${n}</span><span class="grow">${text}</span>${icon('open')}</button>`);
 function tile(m) {

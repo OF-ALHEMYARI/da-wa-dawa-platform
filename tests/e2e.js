@@ -257,8 +257,16 @@ try {
   // الطالب: يجيب، ويحمّل الصفحات، ولا تصله الإجابات قبل الإرسال
   const seen = [];
   student.page.on('response', async r => { if (r.url().includes(':8080')) seen.push(await r.text().catch(() => '')); });
-  await student.page.reload(); await student.sees('يبدأ المسار الأونلاين'); await student.sees('وأنت في المحاضرة 1'); await student.shot('student-phone');
-  await student.page.selectOption('#pickStep', 'lesson_on-1-3'); await student.page.waitForFunction(() => { const r = document.getElementById('lesson_on-1-3').getBoundingClientRect(); return r.top > 0 && r.bottom < innerHeight; });
+  await student.page.reload(); await student.sees('يبدأ المسار الأونلاين'); await student.sees('وأنت في المحاضرة 1');
+  await student.act('go-to'); await student.sees('تظهر الأسئلة عند بداية المحاضرة'); assert.equal(await student.page.locator('[id^="lec_"] textarea').count(), 0);
+  // بدأت المحاضرة ثم الدرس الأول، وما بعدهما لم يحن موعده
+  await admin.tab('lectures'); await admin.open('lecture:', 'lecture-form:'); await admin.fill('lecture.date', '2026-01-11'); await admin.act('save-lecture'); await admin.toast('ظهر للطلاب'); await admin.esc();
+  await admin.tab('lessons'); await admin.open('lesson:on-1-1'); await admin.fill('lesson.date', '2026-01-14'); await admin.act('save-lesson'); await admin.toast('حُفظ الدرس');
+  // الدروس بالترتيب: المغلق يظهر عنوانه فقط، ويُظهر إشعاراً عند الضغط أو الاختيار
+  await student.page.reload(); await student.sees('الدرس مغلق حتى تكمل «لكل داء دواء»'); await student.shot('student-phone');
+  assert.equal(await student.page.locator('.step-locked').count(), 4); assert.equal(await student.page.locator('.lesson').count(), 0);
+  await student.act('locked', 'on-1-1'); await student.toast('الدرس مغلق حتى تكمل «لكل داء دواء»');
+  await student.page.selectOption('#pickStep', 'lesson_on-1-3'); await student.toast('الدرس مغلق حتى تكمل «الدعاء والقدر'); assert.equal(await student.page.inputValue('#pickStep'), '');
   assert(!seen.join().includes('correctIndex') && !seen.join().includes('MODEL_SECRET'));
   await student.act('go-to');
   const [download] = await Promise.all([student.page.waitForEvent('download'), student.page.click('[id^="lec_"] [data-action="download"]')]);
@@ -269,7 +277,15 @@ try {
   await student.page.reload(); await student.act('go-to'); assert((await student.page.inputValue('[id^="lec_"] textarea')).startsWith('إجابتي')); // المسودة محفوظة
   await student.shot('student-phone-questions');
   await student.act('submit-answers'); await student.toast('وصلت إجاباتك'); await student.sees('الصحيح: صدق اللجوء');
-  await student.page.click('[id="lesson_on-1-1"] [data-action="toggle-lesson"]'); await student.sees('أكملته ✓');
+  // الدرس الأونلاين: لا يكتمل قبل فتحه ومرور المدة، ثم يُفتح ما بعده
+  assert.equal(await student.page.locator('.step-locked').count(), 3); await student.shot('student-phone-open');
+  await student.act('finish-step', 'on-1-1'); await student.toast('افتح الدرس أولاً');
+  await student.page.context().route('https://zoom.us/**', r => r.fulfill({ body: 'zoom' }));
+  const [zoom] = await Promise.all([student.page.context().waitForEvent('page'), student.act('open-lesson')]); await zoom.close();
+  await student.sees('يُفتح الإكمال بعد 16 دقيقة'); await student.act('finish-step', 'on-1-1'); await student.toast('يُفتح الإكمال بعد');
+  await owner.tab('settings'); await owner.fill('settings.lessonMinutes', '0'); await owner.act('save-settings'); await owner.toast('حُفظت الإعدادات');
+  await student.page.reload(); await student.sees('أين وصل المسار؟'); await student.act('finish-step', 'on-1-1'); await student.toast('المفتوح لك الآن: «الدعاء والقدر'); await student.sees('أكملته ✓');
+  assert.equal(await student.page.locator('.step-locked').count(), 2); await student.act('finish-step', 'on-1-2'); await student.toast('يبدأ الدرس'); await student.shot('student-phone-next');
   await student.page.selectOption('#myTrack', 'online'); await student.toast('مسارك الآن: أونلاين'); await student.sees('25%'); assert(!(await student.page.textContent('#view')).includes('صدق اللجوء')); await student.shot('student-phone-online');
   await student.page.selectOption('#myTrack', 'both'); await student.toast('مسارك الآن: حضوري وأونلاين');
 
@@ -316,7 +332,9 @@ try {
   await owner.page.click('[id="list.search"]'); await owner.page.keyboard.type('غير موجود'); await owner.sees('لا توجد نتائج');
   await owner.fill('list.search', 'ST1@'); await owner.sees('زيد'); await owner.fill('list.search', '');
   await owner.page.selectOption('[id="list.track"]', 'online'); await owner.sees('لا توجد نتائج'); await owner.page.selectOption('[id="list.track"]', ''); await owner.sees('آخر دخول اليوم');
-  await owner.open('student:'); await owner.sees('لكل داء دواء'); await owner.sees('st1@test.com'); await owner.sees('مرات الدخول'); await owner.sees('7 د'); await owner.shot('accounts');
+  await owner.open('student:'); await owner.sees('لكل داء دواء'); await owner.sees('st1@test.com'); await owner.sees('مرات الدخول'); await owner.sees('7 د'); await owner.sees('يقف هنا'); await owner.shot('accounts');
+  // الإدارة تُكمل الدرس عن الطالب أو تلغيه، ويصل ذلك إلى صفحته
+  await owner.act('set-step', 'on-1-2'); await owner.toast('حُسب الدرس مكتملاً'); await student.page.reload(); await student.sees('وأنت في الدرس 3'); await owner.act('set-step', 'on-1-2'); await owner.toast('أُلغي الإكمال'); await student.page.reload(); await student.sees('وأنت في الدرس 2');
   owner.answer = 'زيد بن ثابت'; await owner.act('rename-student'); await owner.toast('عُدّل الاسم'); await owner.sees('زيد بن ثابت'); await owner.esc();
   const [csv] = await Promise.all([owner.page.waitForEvent('download'), owner.act('export-csv')]);
   assert(readFileSync(await csv.path(), 'utf8').includes('st1@test.com'));
