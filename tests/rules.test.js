@@ -244,3 +244,39 @@ test('طلب إضافة شخص: لا أثر له قبل موافقة المال�
   await no(deleteDoc(doc(d, 'roles/new@test.com'))); await ok(deleteDoc(doc(owner(), 'roles/new@test.com')));
   await no(getDocs(collection(user('new'), 'essays')));
 });
+
+test('ترتيب الدروس: يُفرض في الخادم في المسارات الثلاثة', async () => {
+  const past = Date.now() - 864e5, item = (prev, over) => ({ at: past, press: true, start: true, prev, ...over });
+  const student = (uid, data) => env.withSecurityRulesDisabled(c => updateDoc(doc(c.firestore(), `students/${uid}`), data));
+  const program = data => env.withSecurityRulesDisabled(c => updateDoc(doc(c.firestore(), 'config/program'), data));
+  // قبل نشر الترتيب أول مرة يعمل الموقع كما كان
+  await ok(updateDoc(doc(user('s2'), 'students/s2'), { step: 'x', 'opened.x': serverTimestamp() })); await ok(updateDoc(doc(user('s2'), 'students/s2'), { step: 'x', 'lessons.x': true }));
+  await program({ steps: {
+    a: item({ online: '', both: '' }), L: item({ inPerson: '', both: 'a' }, { press: false, start: false }), b: item({ online: 'a', both: 'L' }),
+    M: item({ inPerson: 'L', both: 'b' }, { start: false }), late: item({ online: '', both: '', inPerson: '' }, { at: Date.now() + 864e5, start: false }) } });
+  const d = user('s1'), me = doc(d, 'students/s1');
+  const start = (id, extra = {}) => updateDoc(me, { step: id, [`opened.${id}`]: serverTimestamp(), ...extra });
+  const finish = (id, extra = {}) => updateDoc(me, { step: id, [`lessons.${id}`]: true, ...extra });
+  const ago = m => new Date(Date.now() - m * 6e4);
+
+  // المساران معاً: a ثم L ثم b ثم M
+  await no(finish('a')); await no(start('b')); await no(finish('b')); await no(submit(d, 's1')); await no(start('ghost')); await no(start('L'));
+  await no(updateDoc(me, { step: 'a', 'opened.a': ago(60) })); await no(start('a', { 'opened.b': serverTimestamp() })); await no(start('a', { name: 'آخر' }));
+  await ok(start('a')); await no(start('a')); await no(finish('a')); // لم تمر المدة
+  await student('s1', { 'opened.a': ago(14) }); await no(finish('a'));
+  await student('s1', { 'opened.a': ago(16) }); await no(finish('a', { 'lessons.b': true })); await no(updateDoc(me, { step: 'b', 'lessons.a': true })); await ok(finish('a'));
+  await no(updateDoc(me, { step: 'a', 'lessons.a': false }));
+  await no(finish('L')); await no(start('b')); await ok(submit(d, 's1')); await ok(start('b')); // المحاضرة ذات الأسئلة لا تكتمل بالزر
+  await no(finish('M')); await student('s1', { 'opened.b': ago(16) }); await ok(finish('b')); await ok(finish('M')); await no(finish('late'));
+
+  // المدة من الإعدادات. والحضوري يبدأ بالمحاضرة، والأونلاين لا يجيب عن محاضرة ليست في مساره
+  await ok(updateDoc(doc(user('settings'), 'config/program'), { lessonMinutes: 0 })); await no(updateDoc(doc(user('settings'), 'config/program'), { lessonMinutes: 'x' })); await no(updateDoc(doc(user('settings'), 'config/program'), { steps: {} }));
+  await ok(updateDoc(doc(user('content'), 'config/program'), { steps: {} , sections: [] }));
+  await program({ steps: { a: item({ online: '', both: '' }), b: item({ online: 'a', both: 'a' }), L: item({ inPerson: '' }, { press: false, start: false }), M: item({ inPerson: 'L' }, { start: false }) } });
+  const e = user('s2'), two = doc(e, 'students/s2');
+  await student('s2', { track: 'online' }); await no(submit(e, 's2', { essayId: 'e2' }));
+  await no(updateDoc(two, { step: 'b', 'opened.b': serverTimestamp() })); await ok(updateDoc(two, { step: 'a', 'opened.a': serverTimestamp() })); await ok(updateDoc(two, { step: 'a', 'lessons.a': true })); await ok(updateDoc(two, { step: 'b', 'opened.b': serverTimestamp() }));
+  await student('s2', { track: 'inPerson' }); await no(updateDoc(two, { step: 'M', 'lessons.M': true })); await ok(submit(e, 's2', { essayId: 'e2' })); await ok(updateDoc(two, { step: 'M', 'lessons.M': true }));
+  // من له صلاحية الدرجات يُكمل عن الطالب أو يلغي، وغيره لا
+  await ok(updateDoc(doc(user('grades'), 'students/s2'), { 'lessons.b': true })); await ok(updateDoc(doc(user('grades'), 'students/s2'), { 'lessons.a': false, opened: {} })); await no(updateDoc(doc(user('contests'), 'students/s2'), { 'lessons.b': true }));
+});

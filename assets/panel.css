@@ -206,6 +206,11 @@
 .file-field .grid-weights > :first-child { grid-column: 1 / -1; }
 .person-head .ring { background: radial-gradient(closest-side, var(--page) 78%, transparent 79%), conic-gradient(var(--tone) var(--pct, 0%), color-mix(in srgb, var(--tone) 18%, var(--page)) 0); }
 .person-head .ring span { color: var(--tone); }
+.steps { list-style: none; margin: 0; padding: 0; }
+.steps li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 11px 0; border-bottom: 1px solid var(--line); }
+.steps li:last-child { border-bottom: 0; }
+.steps .grow { min-width: 55%; }
+.steps small { display: block; color: var(--muted); }
 .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px 20px; margin: 0; }
 .fact dt { color: var(--muted); font-size: .82rem; }
 .fact dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }

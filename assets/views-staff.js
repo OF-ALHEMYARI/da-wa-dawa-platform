@@ -1,6 +1,6 @@
 // محتوى نوافذ الداشبورد. كل شخص يرى ما مُنح صلاحيته، والقواعد في firestore.rules تفرض ذلك.
 // الدوال التي تعيد { title, body, foot… } هي نوافذ سجل واحد (طالب، دورة، محاضرة…)، والبقية قوائم.
-import { activitySummary, CRITERIA, dayDate, dayNumber, formatDate, formatLast, formatMinutes, formatTime, gmailLinks, hasContent, html, rankContest, rankStudents, reminderText, searchKey, sheikhList, studentMetrics, trackOf, TRACKS, upcomingSessions, whatsappLink } from './core.js';
+import { activitySummary, byTime, CRITERIA, currentStep, dayDate, dayNumber, formatDate, formatLast, formatMinutes, formatTime, gmailLinks, hasContent, html, lessonMinutes, lockedText, rankContest, rankStudents, reminderText, searchKey, sheikhList, studentMetrics, trackOf, TRACKS, trackSteps, upcomingSessions, whatsappLink } from './core.js';
 import { BOOK, DEFAULT_LOGO } from './defaults.js';
 import { landingView } from './landing.js';
 import { app, area, avatar, bar, button, can, check, fileButton, filePicker, icon, input, isOwner, lectureCard, muted, pill, select, siteUrl, stat, texts, today, ui } from './ui.js';
@@ -54,7 +54,9 @@ export const statePill = sec => pill(sec.state === 'open' ? 'open' : sec.state =
 export const courses = () => data().plan.sections;
 export const courseOf = id => courses().find(s => s.id === id);
 export const courseLectures = id => data().lectures.filter(l => l.sectionId === id)
-  .sort((a, b) => (a.date || '9').localeCompare(b.date || '9') || a.title.localeCompare(b.title, 'ar'));
+  .sort((a, b) => byTime(a, b) || a.title.localeCompare(b.title, 'ar'));
+const courseLessons = s => [...s.lessons].sort(byTime);
+const ORDER_HINT = 'تُفتح للطالب بالترتيب، ولا يُفتح درس قبل إكمال الذي قبله. الترتيب بالموعد، وما لا موعد له يأتي آخراً.';
 const courseOptions = () => courses().map(s => [s.id, s.title]);
 
 export function coursesView() {
@@ -74,8 +76,9 @@ export function courseWindow(id) {
     <div class="grid-3">${stat(lectures.length, 'المحاضرات')}${stat(s.lessons.length, 'الدروس الأونلاين')}${stat(`${s.programWeight}%`, 'وزنها من البرنامج')}</div>
     <div class="state-line">${statePill(s)}<span class="grow muted">${{ open: 'يرى الطلاب محتواها ويجيبون عن أسئلتها.', soon: 'يرى الطلاب عنوانها فقط.', done: 'يرى الطلاب محتواها بلا إجابات جديدة.', hidden: 'لا يراها الطلاب.' }[s.state]}</span>
       ${s.state === 'open' ? button('set-state', 'إنهاء الدورة', { id, extra: 'done', small: true, kind: 'outline' }) : button('set-state', 'فتح الدورة للطلاب', { id, extra: 'open', small: true })}</div>
+    ${muted(ORDER_HINT)}
     ${block('المحاضرات الحضورية', lectures.length ? rows(lectures.map(lectureRow)) : muted('لا توجد محاضرات في هذه الدورة.'), addLine(`lecture-form:new.${id}`, 'إضافة محاضرة'))}
-    ${block('الدروس الأونلاين', s.lessons.length ? rows(s.lessons.map(lessonRow)) : muted('لا توجد دروس في هذه الدورة.'), addLine(`lesson:new.${id}`, 'إضافة درس'))}`,
+    ${block('الدروس الأونلاين', s.lessons.length ? rows(courseLessons(s).map(lessonRow)) : muted('لا توجد دروس في هذه الدورة.'), addLine(`lesson:new.${id}`, 'إضافة درس'))}`,
     foot: html`${button('open', 'تعديل الدورة', { id: `course-form:${id}` })}${index > 0 && button('section-up', 'رفعها للأعلى', { id, kind: 'outline' })}` };
 }
 export const newCourse = () => ({ title: '', state: 'hidden', programWeight: 20, inPersonWeight: 70 });
@@ -160,7 +163,8 @@ function fileField(path, file) {
 // ==================== الدروس الأونلاين ====================
 export const lessonRow = l => row({ seg: `lesson:${l.id}`, lead: dateBadge(l.date), title: l.title, sub: l.date && formatDate(l.date, l.time), cells: [['الرابط', l.url ? 'موجود' : 'لا يوجد'], ['الصفحات', l.file ? l.file.pages || 'مرفوعة' : 'لا يوجد']],
   end: l.hidden ? pill('locked', 'مخفي') : l.url && l.file ? pill('open', 'مكتمل') : pill('pending', l.url ? 'بلا صفحات' : l.file ? 'بلا رابط' : 'غير مكتمل') });
-export const lessonsView = () => byCourse(s => s.lessons, lessonRow, 'لا توجد دروس في هذه الدورة.', 'lesson', 'إضافة درس');
+export const lessonsView = () => html`${muted(`${ORDER_HINT} والدرس الذي لا رابط له ولا صفحات لا يستطيع الطالب إكماله، فيتوقف عنده.`)}
+  ${byCourse(courseLessons, lessonRow, 'لا توجد دروس في هذه الدورة.', 'lesson', 'إضافة درس')}`;
 export function lessonDraft(id) {
   if (id.startsWith('new')) return { id: '', sectionId: id.slice(4) || courses()[0].id, title: '', date: '', time: '', url: '', file: null };
   const s = courses().find(x => x.lessons.some(l => l.id === id));
@@ -279,8 +283,27 @@ export function accountsView() {
   return html`<div class="grid-3">${stat(students.length, 'الطلاب')}${stat(students.filter(s => ago(s) === 0).length, 'دخلوا اليوم')}${stat(students.filter(s => ago(s) >= 7).length, 'غائبون منذ أسبوع')}</div>
     ${students.length > 0 && html`<div class="grid-3 filters">${input('list.search', isOwner() ? 'ابحث بالاسم أو الإيميل' : 'ابحث بالاسم', { type: 'search' })}
       ${select('list.track', 'المسار', [['', 'كل المسارات'], ...Object.entries(TRACKS)])}${select('list.sort', 'الترتيب', SORTS)}</div>`}
+    ${students.length > 0 && placesView(students)}
     <div id="accountList">${accountList()}</div>
     ${muted(`الوقت هو مدة استخدام المنصة نفسها، ولا يشمل مشاهدة الدرس في Zoom أو YouTube.${isOwner() ? ' والإيميلات لك وحدك، ولا يراها بقية الفريق.' : ''}`)}`;
+}
+// الدرس الذي يقف عنده كل طالب، والعدد عند كل درس
+const stepOf = s => currentStep(trackSteps(app.program, s));
+const placeText = s => stepOf(s)?.title || 'أكمل المتاح';
+function placesView(students) {
+  const places = new Map();
+  for (const s of students.filter(x => x.active)) { const step = stepOf(s), key = step?.id || ''; places.set(key, { step, n: (places.get(key)?.n || 0) + 1 }); }
+  return html`<details class="q-block" id="places"><summary><span class="grow">أين وصل الطلاب؟</span></summary><ul class="steps">${[...places.values()].sort((a, b) => b.n - a.n).map(({ step, n }) => html`
+    <li><span class="grow">${step ? step.title : 'أكملوا كل المتاح'}${step && html`<small>${step.kind === 'online' ? 'درس أونلاين' : 'محاضرة حضورية'}، ${step.section}</small>`}</span><b>${n}</b></li>`)}</ul></details>`;
+}
+// خطوات الطالب بترتيبها. من له صلاحية الدرجات يُكمل الدرس عنه (لعذر مثلاً) أو يلغي إكماله
+function stepsView(s) {
+  const steps = trackSteps(app.program, s), current = currentStep(steps);
+  return steps.length === 0 ? muted('لم تُفتح دروس مساره بعد.') : html`<ul class="steps">${steps.map(x => html`<li>
+    <span class="grow">${x.title}<small>${x.kind === 'online' ? 'درس أونلاين' : 'محاضرة حضورية'}${x.locked && `، ${lockedText(x)}`}</small></span>
+    ${x.done ? pill('open', s.answers[x.id] ? 'أجاب ✓' : 'مكتمل ✓') : x.locked ? pill('locked', 'مغلق') : x.open ? pill('pending', x.id === current?.id ? 'يقف هنا' : 'مفتوح') : pill('locked', 'انتهى')}
+    ${x.open && !s.answers[x.id] && (x.done ? button('set-step', 'إلغاء الإكمال', { id: x.id, extra: `${s.id}|undo`, small: true, kind: 'outline' })
+      : !x.locked && button('set-step', 'احسبه مكتملاً', { id: x.id, extra: `${s.id}|done`, small: true, kind: 'outline' }))}</li>`)}</ul>`;
 }
 function accountList() {
   const { students, activity } = data();
@@ -292,7 +315,7 @@ function accountList() {
       || a.s.name.localeCompare(b.s.name, 'ar'));
   return html`${found.length === 0 && muted('لا توجد نتائج.')}
     ${rows(found.slice(0, LIST_LIMIT).map(({ s, seen, minutes, score }) => row({ seg: `student:${s.id}`, lead: avatar(s.name), title: s.name, sub: seen ? `آخر دخول ${formatLast(seen.last, Date.now())}` : 'لم يدخل بعد',
-      cells: [['المسار', TRACKS[trackOf(s)]], ['الوقت', formatMinutes(minutes)], ['الإنجاز', bar(score)]], end: s.active ? html`<strong class="accent">${score}%</strong>` : pill('pending', 'موقوف') })))}
+      cells: [['المسار', TRACKS[trackOf(s)]], ['وصل إلى', placeText(s)], ['الوقت', formatMinutes(minutes)], ['الإنجاز', bar(score)]], end: s.active ? html`<strong class="accent">${score}%</strong>` : pill('pending', 'موقوف') })))}
     ${found.length > LIST_LIMIT && muted(`يظهر أول ${LIST_LIMIT} من ${found.length}. استخدم البحث للوصول إلى البقية.`)}`;
 }
 export function studentWindow(id) {
@@ -300,15 +323,13 @@ export function studentWindow(id) {
   if (!s) return null;
   const seen = data().activity.get(id), sum = activitySummary(seen), account = accountOf(id);
   const { overallPct, breakdown } = studentMetrics(app.program, answerKeys(), s);
-  const lectures = Object.values(app.program.lectures).filter(l => s.answers[l.id]);
   return { title: s.name, hint: TRACKS[trackOf(s)], icon: 'accounts', tone: 'people', body: html`
     <div class="person-head"><div class="ring" data-ring="${overallPct}" role="img" aria-label="إنجازه ${overallPct}%"><span>${overallPct}%</span></div>
       <div class="grow">${facts([field('الحالة', s.active ? 'فعّال' : pill('pending', 'موقوف')), field('آخر دخول', seen ? formatLast(seen.last, Date.now()) : 'لم يدخل بعد'), account && field('الإيميل', html`<bdi>${account.email}</bdi>`),
         account?.joined && field('سجّل في', formatDate(account.joined.toDate().toLocaleDateString('en-CA'))), account && field('التذكير بالإيميل', account.reminders ? 'موافق' : 'غير موافق')])}</div></div>
     <div class="grid-3">${stat(sum.visits, 'مرات الدخول')}${stat(sum.days, 'أيام الدخول')}${stat(formatMinutes(sum.minutes), 'الوقت')}</div>
     ${block('إنجازه في كل دورة', html`<ul class="progress">${app.program.sections.map((sec, i) => html`<li><span>${sec.title}</span>${bar(breakdown[i].sectionTotalPct)}<b>${breakdown[i].sectionTotalPct}%</b></li>`)}</ul>`)}
-    ${block('ما أنجزه', html`<ul><li>الدروس الأونلاين المكتملة: ${Object.values(s.lessons).filter(Boolean).length}</li>
-      <li>المحاضرات التي أجاب عنها: ${lectures.length ? lectures.map(l => l.title).join('، ') : 'لا شيء بعد'}</li></ul>`)}
+    ${block('دروسه بالترتيب', stepsView(s))}
     ${sum.days > 0 && block('سجل الدخول', table('سجل الدخول', ['اليوم', 'أول دخول', 'المرات', 'الوقت'], Object.entries(seen.days).sort(([a], [b]) => b - a).map(([day, v]) => html`
       <tr><td>${formatDate(dayDate(day))}</td><td>${formatTime(v.first.toMillis())}</td><td>${v.n}</td><td>${formatMinutes(v.m)}</td></tr>`)))}`,
     foot: isOwner() && html`${button('rename-student', 'تعديل الاسم', { id, kind: 'outline' })}${button('toggle-student', s.active ? 'إيقاف الحساب' : 'تفعيل الحساب', { id, kind: 'outline' })}${button('delete-student', 'حذف', { id, kind: 'danger' })}` };
@@ -495,11 +516,13 @@ function frontPreview() {
 }
 
 export function settingsView() {
-  ui.settings ??= { registrationOpen: app.site.registrationOpen, portalOpen: app.program.portalOpen, whatsappUrl: app.program.whatsappUrl };
+  ui.settings ??= { registrationOpen: app.site.registrationOpen, portalOpen: app.program.portalOpen, whatsappUrl: app.program.whatsappUrl, lessonMinutes: lessonMinutes(app.program) };
   return html`<section class="card"><h2>الإظهار والإخفاء</h2>
     ${check('settings.registrationOpen', 'التسجيل مفتوح', 'يستطيع أي شخص إنشاء حساب بالإيميل أو بحساب Google')}
     ${check('settings.portalOpen', 'صفحة الطلاب ظاهرة', 'عند إخفائها يرى الطالب المسجل رسالة «تم تسجيلك» والإعلانات فقط')}
     ${input('settings.whatsappUrl', 'رابط مجموعة واتساب (يظهر للطلاب المسجلين)', { type: 'url', placeholder: 'https://chat.whatsapp.com/...' })}
+    ${input('settings.lessonMinutes', 'أقل مدة بين فتح الدرس الأونلاين وإكماله (بالدقائق، حتى 100)', { type: 'number' })}
+    <p class="hint">لا يستطيع الطالب أن يضغط «أكملت الدرس» قبل موعد الدرس، ولا قبل أن يفتحه وتمر هذه المدة. اكتب 0 لإلغاء المدة.</p>
     <div class="actions">${button('save-settings', 'حفظ الإعدادات')}</div></section>
     ${isOwner() && html`<section class="card"><h2>نسخة من قاعدة البيانات</h2>
       ${muted('ملف واحد فيه كل بيانات المنصة، ومنها الإيميلات. هذا الزر لك وحدك.')}

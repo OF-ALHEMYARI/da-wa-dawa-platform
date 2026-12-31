@@ -47,8 +47,8 @@ export const check = (path, label, hint = '', render = false) => html`
 
 export const button = (action, label, { id = '', kind = '', small = false, disabled = false, extra = '' } = {}) => html`
   <button type="button" class="btn ${kind && `btn-${kind}`} ${small ? 'btn-sm' : ''}" data-action="${action}" data-id="${id}" data-extra="${extra}" ${disabled && html`disabled`}>${label}</button>`;
-export const linkButton = (url, label, kind = '') => safeUrl(url) && html`
-  <a class="btn btn-sm ${kind && `btn-${kind}`}" href="${safeUrl(url)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+export const linkButton = (url, label, kind = '', action = '') => safeUrl(url) && html`
+  <a class="btn btn-sm ${kind && `btn-${kind}`}" ${action && html`data-action="${action}"`} href="${safeUrl(url)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
 export const fileButton = file => file && button('download', `صفحات الكتاب ${file.pages ? `${file.pages} ` : ''}(PDF، ${formatSize(file.size)})`,
   { id: file.id, extra: `${file.parts}|${file.name}`, small: true, kind: 'outline' });
 export const pill = (kind, text) => html`<span class="pill pill-${kind}">${text}</span>`;
@@ -71,6 +71,7 @@ const ICONS = {
   search: 'M10.8 17.6a6.8 6.8 0 1 0 0-13.6 6.8 6.8 0 0 0 0 13.6M15.8 15.8l4.7 4.7',
   plus: 'M12 5v14M5 12h14',
   close: 'M6 6l12 12M18 6L6 18',
+  lock: 'M6 10.5h12v9.5H6zM8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5',
   back: 'M5 12h14M13 6l6 6-6 6',
   open: 'M14.5 6l-6 6 6 6',
   refresh: 'M19.5 12a7.5 7.5 0 1 1-2.2-5.3L19.5 9M19.5 4.5V9H15',

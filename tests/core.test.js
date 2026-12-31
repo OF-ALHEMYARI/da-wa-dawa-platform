@@ -160,3 +160,45 @@ test('كم بقي على البداية، بصيغة العدد الصحيحة',
     ['', 'يبدأ اليوم', 'يبدأ غداً', 'يبدأ بعد يومين', 'يبدأ بعد 3 أيام', 'يبدأ بعد 10 أيام', 'يبدأ بعد 11 يوماً', 'يبدأ بعد 13 يوماً', 'يبدأ بعد 100 يوم', 'يبدأ بعد 103 أيام']);
   assert.equal(Core.startsIn('', '2027-01-01'), '');
 });
+
+// ---------- ترتيب الدروس ----------
+const ordered = () => {
+  const sec = (id, state, lessons) => ({ id, title: `قسم ${id}`, state, programWeight: 50, inPersonWeight: 70, onlineWeight: 30, lessons });
+  const on = (id, date, url = 'https://x.com/') => ({ id, title: id, date, time: '', url, file: null });
+  return Core.buildProgram({ sections: [sec('0', 'done', [on('old', '2026-12-01')]), sec('1', 'open', [on('b', '2027-01-19'), on('a', '2027-01-14'), on('z', '')]), sec('2', 'open', [on('c', '', '')]), sec('3', 'soon', [on('s', '')])] },
+    [lecture({ date: '2027-01-16' }), lecture({ id: 'M', date: '2027-01-20', time: '20:00', questions: [] })]);
+};
+const states = (program, over) => Core.trackSteps(program, student(over)).map(s => `${s.id}${s.done ? '+' : s.locked ? '-' : ''}`).join(' ');
+
+test('الدروس مغلقة حتى يكتمل ما قبلها: أونلاين وحضوري والمساران معاً', () => {
+  const p = ordered();
+  assert.equal(states(p, { track: 'online' }), 'old a b- z- c-'); // القسم المنتهي لا يوقف ما بعده
+  assert.equal(states(p, { track: 'online', lessons: { a: true } }), 'old a+ b z- c-');
+  assert.equal(states(p, { track: 'online', lessons: { a: false } }), 'old a b- z- c-');
+  assert.equal(states(p, { track: 'online', lessons: { a: true, b: true, z: true } }), 'old a+ b+ z+ c'); // وبين قسم وآخر
+  assert.equal(states(p, { track: 'inPerson' }), 'L M-');
+  assert.equal(states(p, { track: 'inPerson', answers: { L: { q1: 0 } } }), 'L+ M');
+  assert.equal(states(p, { track: 'both' }), 'old a L- b- M- z- c-');
+  assert.equal(states(p, { track: 'both', lessons: { a: true } }), 'old a+ L b- M- z- c-');
+  const steps = Core.trackSteps(p, student({ track: 'online' }));
+  assert.equal(Core.currentStep(steps).id, 'a');
+  assert.equal(Core.lockedText(steps[2]), 'الدرس مغلق حتى تكمل «a»');
+  assert.deepEqual(p.steps.b, { at: Date.parse('2027-01-18T21:00:00Z'), press: true, start: true, prev: { both: 'L', online: 'a' } });
+  assert.deepEqual([p.steps.L.press, p.steps.M.press, p.steps.M.start, 'old' in p.steps, 's' in p.steps], [false, true, false, false, false]);
+  assert.deepEqual(Core.blockingLessons(p, 0).map(s => s.id), ['c']);
+});
+
+test('إكمال الدرس: بعد موعده وفتحه ومرور المدة', () => {
+  const p = ordered(), start = Date.parse('2027-01-14T00:00:00+03:00'), min = 6e4;
+  const why = (id, now, over = {}, program = p) => { const st = student({ track: 'both', ...over }); return Core.finishBlock(program, st, Core.trackSteps(program, st).find(s => s.id === id), now); };
+  const opened = ms => ({ opened: { a: { toMillis: () => ms } } });
+  assert.match(why('b', start), /مغلق حتى تكمل «محاضرة»/);
+  assert.match(why('a', start - min), /يبدأ الدرس الخميس، 14 يناير/);
+  assert.match(why('a', start), /افتح الدرس أولاً، ثم أكمله بعد 15 دقيقة/);
+  assert.match(why('a', start + 5 * min, opened(start)), /بعد 11 دقيقة/);
+  assert.match(why('a', start + 5 * min, opened(start - 60 * min)), /بعد 11 دقيقة/); // من فتحه قبل الموعد تُحسب مدته من الموعد
+  assert.equal(why('a', start + 16 * min, opened(start)), '');
+  assert.equal(why('a', start + 1, opened(start), { ...p, lessonMinutes: 0 }), '');
+  assert.match(why('c', start * 2, { track: 'online', lessons: { z: true } }), /لم يُضف رابط الدرس/);
+  assert.equal(why('M', start * 2, { track: 'inPerson', answers: { L: {} } }), '');
+});
